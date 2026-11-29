@@ -1,13 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
+import { collectConsoleErrors } from "./helpers";
 
 test("@full preserves and exports server-backed actions", async ({ page }) => {
-  const consoleErrors: string[] = [];
+  const consoleErrors = collectConsoleErrors(page);
   let thumbnailAvailable = true;
-  page.on("console", (message) => {
-    if (message.type() === "error") consoleErrors.push(message.text());
-  });
   // The editor resolves thumbnails through the same-origin proxy, which calls
   // thumbnails.roblox.com server-side. Mock the proxy so CI never depends on
   // Roblox's API (it rate-limits shared runner IPs with 429s); the proxy's
