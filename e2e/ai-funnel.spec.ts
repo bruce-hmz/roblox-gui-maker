@@ -169,9 +169,10 @@ test("@smoke mobile marketing page can prompt without the flow dying", async ({
     .fill("Create a horror main menu with Play and Settings.");
   await page.getByRole("button", { name: "Generate GUI" }).click();
   await page.waitForURL(/\/editor/);
-  // The editor needs a larger screen — that's a clear dead-end-free message.
+  // Phones get the compact mobile editor: the scene can still be copied as
+  // Luau, so the funnel does not dead-end on small screens.
   await expect(
-    page.getByText("Open the editor on a larger screen")
+    page.getByRole("button", { name: "Copy Client Luau" })
   ).toBeVisible();
 });
 

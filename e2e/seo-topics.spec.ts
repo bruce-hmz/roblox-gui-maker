@@ -15,7 +15,7 @@ test("@smoke @full exposes distinct core SEO topic pages", async ({
 
   await page.goto("/templates");
   await expect(page).toHaveTitle(
-    "Free Roblox GUI Templates — Menus, Shops, HUDs and More"
+    "Free Roblox GUI Templates — Menus, Shops and HUDs"
   );
   await expect(
     page.getByRole("heading", { level: 1, name: "Free Roblox GUI Templates" })
@@ -55,7 +55,7 @@ test("@smoke @full exposes distinct core SEO topic pages", async ({
   for (const template of templates) {
     await page.goto("/templates");
     await expect(
-      page.locator(`a[href="/templates/${template.slug}"]`)
+      page.locator(`a[href="/templates/${template.slug}"]`).first()
     ).toBeVisible();
 
     await page.goto(`/templates/${template.slug}`);
