@@ -64,6 +64,8 @@ you time, and what GUI would you want a template for next?
 
 ## 2. DevForum — Resources → Community Resources (secondary, high-friction)
 
+> **Superseded (2026-11-29):** use [devforum-post-2026-11-29.md](./devforum-post-2026-11-29.md). The draft below predates AI drafts, .rbxmx, UI kits and the Studio plugin, and its "rough edges" list is out of date.
+
 > DevForum has no Showcase category and is strict on promotion. Post only if
 > you have Member trust level, and frame it as a free community resource with a
 > genuine how-to angle (not "look at my product"). The ~5-paragraph quality bar
