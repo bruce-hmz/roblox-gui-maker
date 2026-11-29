@@ -18,21 +18,21 @@
     "@fontsource/jetbrains-mono": "^5.2.8",
     "fflate": "^0.8.3",
     "lucide-react": "^1.20.0",
-    "next": "^16.4.2",
+    "next": "^16.4.6",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },
   "devDependencies": {
-    "@opennextjs/cloudflare": "^1.20.12",
+    "@opennextjs/cloudflare": "^1.20.19",
     "@playwright/test": "^1.61.0",
-    "@tailwindcss/postcss": "^4",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "tailwindcss": "^4",
+    "tailwindcss": "^4.3.5",
     "typescript": "^5",
-    "vitest": "^4.1.9",
-    "wrangler": "^4.151.0"
+    "vitest": "^4.1.12",
+    "wrangler": "^4.169.1"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
