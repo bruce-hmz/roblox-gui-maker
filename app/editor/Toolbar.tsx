@@ -118,12 +118,12 @@ export function Toolbar({
               aria-label={d.label}
               aria-pressed={active}
               title={d.label}
-              className={`flex h-7 w-7 shrink-0 items-center justify-center gap-1.5 rounded text-xs font-medium transition-colors xl:w-auto xl:px-3 ${
+              className={`flex h-7 w-7 shrink-0 items-center justify-center gap-1.5 rounded text-xs font-medium transition-colors min-[1600px]:w-auto min-[1600px]:px-3 ${
                 active ? "bg-raised text-ink" : "text-ink-dim hover:text-ink"
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
-              <span className="hidden xl:inline">{d.label}</span>
+              <span className="hidden min-[1600px]:inline">{d.label}</span>
             </button>
           );
         })}
@@ -148,19 +148,19 @@ export function Toolbar({
           onClick={onNew}
           aria-label="New"
           title="Start a new GUI (clears the current one)"
-          className="flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 rounded-md text-sm text-ink-dim transition-colors hover:bg-raised hover:text-ink xl:w-auto xl:px-3"
+          className="flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 rounded-md text-sm text-ink-dim transition-colors hover:bg-raised hover:text-ink 2xl:w-auto 2xl:px-3"
         >
           <FilePlus2 className="w-4 h-4" />
-          <span className="hidden xl:inline">New</span>
+          <span className="hidden 2xl:inline">New</span>
         </button>
         <Link
           href="/templates"
           aria-label="Templates"
           title="Templates"
-          className="flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 rounded-md text-sm text-ink-dim transition-colors hover:bg-raised hover:text-ink xl:w-auto xl:px-3"
+          className="flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 rounded-md text-sm text-ink-dim transition-colors hover:bg-raised hover:text-ink 2xl:w-auto 2xl:px-3"
         >
           <LayoutTemplate className="w-4 h-4" />
-          <span className="hidden xl:inline">Templates</span>
+          <span className="hidden 2xl:inline">Templates</span>
         </Link>
         {onToggleAiPrompt && (
           <button
@@ -181,10 +181,10 @@ export function Toolbar({
         )}
         <label
           title="Import JSON"
-          className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md text-sm text-ink-dim transition-colors hover:bg-raised hover:text-ink focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary xl:w-auto xl:px-3"
+          className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md text-sm text-ink-dim transition-colors hover:bg-raised hover:text-ink focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary 2xl:w-auto 2xl:px-3"
         >
           <Upload className="w-4 h-4" />
-          <span className="hidden xl:inline">Import JSON</span>
+          <span className="hidden 2xl:inline">Import JSON</span>
           <input
             type="file"
             accept="application/json,.json"
@@ -201,10 +201,10 @@ export function Toolbar({
           onClick={onExportProject}
           aria-label="Export JSON"
           title="Export JSON"
-          className="flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 rounded-md text-sm text-ink-dim transition-colors hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary xl:w-auto xl:px-3"
+          className="flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 rounded-md text-sm text-ink-dim transition-colors hover:bg-raised hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary 2xl:w-auto 2xl:px-3"
         >
           <FileJson className="w-4 h-4" />
-          <span className="hidden xl:inline">Export JSON</span>
+          <span className="hidden 2xl:inline">Export JSON</span>
         </button>
         <button
           onClick={onExport}
