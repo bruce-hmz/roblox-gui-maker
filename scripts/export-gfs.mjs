@@ -288,27 +288,68 @@ const themeScript = `(function () {
   var AI_HANDOFF_KEY = "rgm:ai-handoff:v1";
   var PRO_STORAGE_KEY = "rgm:pro-pass:v1";
 
+  var pvuvQueue = [];
+  var pvuvPollTimer = null;
+  var pvuvPollAttempts = 0;
+
+  function flushPvuvQueue() {
+    if (typeof window.pvuv !== "function") return false;
+    if (pvuvPollTimer !== null) {
+      clearInterval(pvuvPollTimer);
+      pvuvPollTimer = null;
+    }
+    pvuvPollAttempts = 0;
+    var pending = pvuvQueue;
+    pvuvQueue = [];
+    for (var i = 0; i < pending.length; i += 1) {
+      try {
+        window.pvuv("event", pending[i].name, pending[i].props);
+      } catch (_) {}
+    }
+    return true;
+  }
+
   function track(name, params) {
     try {
       if (typeof window.gtag === "function") {
         window.gtag("event", name, params);
       }
     } catch (_) {}
+    var clean = {};
+    var has = false;
+    if (params) {
+      Object.keys(params).forEach(function (k) {
+        if (params[k] !== undefined) {
+          clean[k] = params[k];
+          has = true;
+        }
+      });
+    }
+    var props = has ? clean : undefined;
     try {
       if (typeof window.pvuv === "function") {
-        var clean = {};
-        var has = false;
-        if (params) {
-          Object.keys(params).forEach(function (k) {
-            if (params[k] !== undefined) {
-              clean[k] = params[k];
-              has = true;
-            }
-          });
-        }
-        window.pvuv("event", name, has ? clean : undefined);
+        flushPvuvQueue();
+        window.pvuv("event", name, props);
+        return;
       }
-    } catch (_) {}
+    } catch (_) {
+      return;
+    }
+    if (pvuvQueue.length >= 20) pvuvQueue.shift();
+    pvuvQueue.push({ name: name, props: props });
+    if (pvuvPollTimer === null) {
+      pvuvPollAttempts = 0;
+      pvuvPollTimer = setInterval(function () {
+        pvuvPollAttempts += 1;
+        if (flushPvuvQueue() || pvuvPollAttempts >= 20) {
+          pvuvQueue = [];
+          if (pvuvPollTimer !== null) {
+            clearInterval(pvuvPollTimer);
+            pvuvPollTimer = null;
+          }
+        }
+      }, 250);
+    }
   }
 
   function readProToken() {
@@ -429,12 +470,24 @@ const themeScript = `(function () {
       if (wrapper) wrapper.appendChild(errorEl);
     }
 
+    function prefetchEditor() {
+      try {
+        if (document.querySelector('link[rel="prefetch"][href="/editor"]')) return;
+        var link = document.createElement("link");
+        link.rel = "prefetch";
+        link.href = "/editor";
+        link.as = "document";
+        document.head.appendChild(link);
+      } catch (_) {}
+    }
+
     function runSubmit() {
       var trimmed = textarea.value.trim();
       if (!trimmed || loading) return;
       clearError();
       loading = true;
       syncButton();
+      prefetchEditor();
       var locale = zh ? "zh" : "en";
       track("ai_prompt_submit", { promptLength: trimmed.length, locale: locale });
 
@@ -505,7 +558,9 @@ const themeScript = `(function () {
       chips.forEach(function (chip) {
         chip.addEventListener("click", function () {
           if (loading) return;
-          textarea.value = chip.textContent || "";
+          var chipText = (chip.textContent || "").trim();
+          track("ai_prompt_chip_click", { chip: chipText, locale: zh ? "zh" : "en" });
+          textarea.value = chipText;
           clearError();
           syncButton();
           textarea.focus();

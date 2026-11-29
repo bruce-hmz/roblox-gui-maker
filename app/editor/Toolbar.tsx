@@ -210,12 +210,10 @@ export function Toolbar({
           onClick={onExport}
           aria-label={copied ? "Copied" : "Export Luau"}
           title={copied ? "Copied" : "Export Luau"}
-          className="flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-line bg-panel-raised text-sm font-semibold text-ink transition hover:bg-raised xl:w-auto xl:px-3"
+          className="flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-panel-raised px-2.5 text-xs font-semibold text-ink transition hover:bg-raised xl:px-3 xl:text-sm"
         >
           {copied ? <Check className="w-4 h-4 text-success" /> : <Download className="w-4 h-4" />}
-          <span className="hidden xl:inline">
-            {copied ? "Copied" : "Export Luau"}
-          </span>
+          <span>{copied ? "Copied" : "Export Luau"}</span>
         </button>
         {onExportRbxmx && (
           <button
@@ -224,12 +222,10 @@ export function Toolbar({
             disabled={exportingRbxmx}
             aria-label="Export .rbxmx Pro"
             title="Export native Roblox Studio .rbxmx model"
-            className="flex h-8 w-8 shrink-0 items-center justify-center gap-1.5 rounded-md bg-primary text-sm font-semibold text-on-primary transition hover:brightness-110 disabled:opacity-50 xl:w-auto xl:px-3.5"
+            className="flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-primary px-2.5 text-xs font-semibold text-on-primary transition hover:brightness-110 disabled:opacity-50 xl:px-3.5 xl:text-sm"
           >
             <Boxes className="w-4 h-4" />
-            <span className="hidden xl:inline">
-              {exportingRbxmx ? "Exporting…" : "Export .rbxmx"}
-            </span>
+            <span>{exportingRbxmx ? "Exporting…" : "Export .rbxmx"}</span>
           </button>
         )}
       </div>

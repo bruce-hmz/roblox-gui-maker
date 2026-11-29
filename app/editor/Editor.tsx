@@ -829,32 +829,32 @@ export function Editor({
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
-            onClick={() => void exportRbxmxModel()}
-            disabled={exportingRbxmx}
-            className="rounded-lg bg-primary px-3 py-2.5 text-xs font-semibold text-on-primary"
-          >
-            {exportingRbxmx ? "Exporting…" : "Export .rbxmx (Pro)"}
-          </button>
-          <button
-            type="button"
             onClick={() => copyCode("client")}
-            className="rounded-lg border border-line bg-panel px-3 py-2.5 text-xs font-semibold text-ink"
+            className="rounded-lg bg-primary px-3 py-2.5 text-xs font-semibold text-on-primary transition hover:brightness-110"
           >
             {copied === "client" ? "Copied Client Luau" : "Copy Client Luau"}
           </button>
           <button
             type="button"
             onClick={exportProject}
-            className="rounded-lg border border-line bg-panel px-3 py-2 text-xs font-medium text-ink-dim"
+            className="rounded-lg border border-line bg-panel px-3 py-2.5 text-xs font-semibold text-ink transition hover:border-focus"
           >
-            Save JSON
+            Save JSON for Desktop
           </button>
           <Link
             href="/templates"
-            className="rounded-lg border border-line bg-panel px-3 py-2 text-center text-xs font-medium text-ink-dim"
+            className="rounded-lg border border-line bg-panel px-3 py-2 text-center text-xs font-medium text-ink-dim transition hover:text-ink"
           >
             Browse Templates
           </Link>
+          <button
+            type="button"
+            onClick={() => void exportRbxmxModel()}
+            disabled={exportingRbxmx}
+            className="rounded-lg border border-line bg-panel px-3 py-2 text-xs font-medium text-ink-dim transition hover:border-focus hover:text-ink disabled:opacity-50"
+          >
+            {exportingRbxmx ? "Exporting…" : "Export .rbxmx (Pro)"}
+          </button>
         </div>
 
         <div className="rounded-xl border border-line bg-panel">
@@ -874,8 +874,8 @@ export function Editor({
         </div>
 
         <p className="text-center text-[11px] text-ink-mute">
-          Drag-and-drop canvas &amp; properties inspector automatically unlock on tablet or desktop
-          screens (≥768px).
+          Copy Luau or save JSON here to continue on desktop. Drag-and-drop canvas, properties
+          inspector, and Studio .rbxmx import work best on screens ≥768px.
         </p>
       </div>
       <div className="hidden h-screen w-full flex-col overflow-hidden md:flex">

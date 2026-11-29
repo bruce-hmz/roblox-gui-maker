@@ -96,22 +96,37 @@ export default function TemplatesPage() {
               <h2 className="text-xl font-semibold mb-4">{cat}</h2>
               <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {items.map((t) => (
-                  <Link
+                  <article
                     key={t.slug}
-                    href={`/templates/${t.slug}`}
-                    className="group rounded-xl overflow-hidden ring-1 ring-line hover:ring-focus transition"
+                    className="group flex flex-col rounded-xl overflow-hidden bg-panel ring-1 ring-line hover:ring-focus transition"
                   >
-                    <SceneThumb
-                      src={templatePreviewSrc(t.slug)}
-                      alt={`${t.title} template preview`}
-                    />
-                    <div className="p-3 bg-panel">
-                      <p className="text-sm font-medium text-ink">
-                        {t.title.replace("Roblox ", "").replace(" GUI", "")}
-                      </p>
-                      <p className="text-xs text-ink-mute">{t.tagline}</p>
+                    <Link href={`/templates/${t.slug}`} className="block flex-1">
+                      <SceneThumb
+                        src={templatePreviewSrc(t.slug)}
+                        alt={`${t.title} template preview`}
+                      />
+                      <div className="p-3">
+                        <p className="text-sm font-medium text-ink">
+                          {t.title.replace("Roblox ", "").replace(" GUI", "")}
+                        </p>
+                        <p className="text-xs text-ink-mute">{t.tagline}</p>
+                      </div>
+                    </Link>
+                    <div className="flex items-center justify-between gap-2 border-t border-line/70 px-3 py-2">
+                      <Link
+                        href={`/editor?template=${t.slug}`}
+                        className="inline-flex items-center rounded-md bg-primary px-2.5 py-1 text-xs font-semibold text-on-primary transition hover:brightness-110"
+                      >
+                        Open in Editor
+                      </Link>
+                      <Link
+                        href={`/templates/${t.slug}`}
+                        className="text-xs font-medium text-ink-dim transition hover:text-ink"
+                      >
+                        Details &rarr;
+                      </Link>
                     </div>
-                  </Link>
+                  </article>
                 ))}
               </div>
             </section>

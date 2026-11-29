@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, ShieldCheck, Sparkles, X } from "lucide-react";
 import { KITS } from "../editor/kits";
 import type { Locale } from "../i18n";
@@ -37,6 +37,16 @@ export function ProUpgradeModal({
   const [submitting, setSubmitting] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!open) return;
+    trackEvent("pro_modal_open", {
+      defaultPlan,
+      kitSlug,
+      returnPath,
+      locale,
+    });
+  }, [open, defaultPlan, kitSlug, returnPath, locale]);
+
   if (!open) return null;
 
   const activeStarterKitSlug = kitSlug ?? chosenKitSlug;
@@ -44,6 +54,24 @@ export function ProUpgradeModal({
     kitName ??
     KITS.find((kit) => kit.slug === activeStarterKitSlug)?.name ??
     activeStarterKitSlug;
+
+  function dismissModal() {
+    const targetKit =
+      selectedPlan === "starter_rbxmx" ? activeStarterKitSlug : kitSlug;
+    trackEvent("pro_modal_close", {
+      selectedPlan,
+      kitSlug: targetKit,
+      returnPath,
+    });
+    onClose();
+  }
+
+  function selectPlan(plan: ProPlanId) {
+    if (plan !== selectedPlan) {
+      trackEvent("pro_plan_select", { plan, returnPath });
+    }
+    setSelectedPlan(plan);
+  }
 
   async function launchProCheckout() {
     if (submitting) return;
@@ -67,12 +95,22 @@ export function ProUpgradeModal({
         locale,
       });
       if (!outcome.ok) {
+        trackEvent("pro_checkout_error", {
+          plan: selectedPlan,
+          returnPath,
+          reason: "api_error",
+        });
         setCheckoutError(outcome.message);
         setSubmitting(false);
         return;
       }
       window.location.assign(outcome.checkoutUrl);
     } catch (error) {
+      trackEvent("pro_checkout_error", {
+        plan: selectedPlan,
+        returnPath,
+        reason: "network",
+      });
       setCheckoutError(
         error instanceof Error && error.message
           ? error.message
@@ -91,13 +129,13 @@ export function ProUpgradeModal({
       aria-labelledby="pro-upgrade-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
       onClick={(event) => {
-        if (event.target === event.currentTarget && !submitting) onClose();
+        if (event.target === event.currentTarget && !submitting) dismissModal();
       }}
     >
       <div className="relative w-full max-w-2xl rounded-2xl border border-line bg-panel p-6 shadow-2xl shadow-black/60 max-h-[92vh] overflow-y-auto">
         <button
           type="button"
-          onClick={onClose}
+          onClick={dismissModal}
           disabled={submitting}
           aria-label={zh ? "关闭弹窗" : "Close modal"}
           className="absolute right-4 top-4 grid h-8 w-8 place-items-center rounded-lg text-ink-mute transition hover:bg-raised hover:text-ink disabled:opacity-50"
@@ -135,14 +173,14 @@ export function ProUpgradeModal({
         <div className="grid gap-4 sm:grid-cols-2">
           {/* Starter Pass */}
           <div
-            onClick={() => setSelectedPlan("starter_rbxmx")}
+            onClick={() => selectPlan("starter_rbxmx")}
             role="radio"
             aria-checked={selectedPlan === "starter_rbxmx"}
             tabIndex={0}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
-                setSelectedPlan("starter_rbxmx");
+                selectPlan("starter_rbxmx");
               }
             }}
             className={`cursor-pointer rounded-xl border p-4 transition ${
@@ -221,14 +259,14 @@ export function ProUpgradeModal({
 
           {/* All-Access Pass */}
           <div
-            onClick={() => setSelectedPlan("pro_all_access")}
+            onClick={() => selectPlan("pro_all_access")}
             role="radio"
             aria-checked={selectedPlan === "pro_all_access"}
             tabIndex={0}
             onKeyDown={(event) => {
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
-                setSelectedPlan("pro_all_access");
+                selectPlan("pro_all_access");
               }
             }}
             className={`relative cursor-pointer rounded-xl border p-4 transition ${

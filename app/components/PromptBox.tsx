@@ -99,6 +99,7 @@ export function PromptBox({ locale = "en" }: { locale?: "en" | "zh" }) {
     setError(null);
     setUpgradeSuggested(false);
     setLoading(true);
+    router.prefetch("/editor");
     trackEvent("ai_prompt_submit", { promptLength: trimmed.length, locale });
 
     try {
@@ -209,6 +210,7 @@ export function PromptBox({ locale = "en" }: { locale?: "en" | "zh" }) {
             type="button"
             disabled={loading}
             onClick={() => {
+              trackEvent("ai_prompt_chip_click", { chip, locale });
               setValue(chip);
               setError(null);
             }}

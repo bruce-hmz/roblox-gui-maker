@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { trackEvent } from "./track";
+import { resetPvuvQueueForTests, trackEvent } from "./track";
 
 afterEach(() => {
+  resetPvuvQueueForTests();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -90,5 +92,43 @@ describe("trackEvent", () => {
     ).not.toThrow();
     expect(gtagThrow).toHaveBeenCalledTimes(1);
     expect(pvuvOk).toHaveBeenCalledTimes(1);
+  });
+
+  it("queues early pvuv events and flushes them in order once window.pvuv loads", () => {
+    vi.useFakeTimers();
+    const win: { pvuv?: ReturnType<typeof vi.fn> } = {};
+    vi.stubGlobal("window", win);
+
+    trackEvent("ai_scene_loaded", { screenType: "hud", fallbackUsed: false });
+    trackEvent("open_template", { template: "main-menu" });
+
+    vi.advanceTimersByTime(500);
+    const pvuv = vi.fn();
+    win.pvuv = pvuv;
+    vi.advanceTimersByTime(250);
+
+    expect(pvuv).toHaveBeenCalledTimes(2);
+    expect(pvuv).toHaveBeenNthCalledWith(1, "event", "ai_scene_loaded", {
+      screenType: "hud",
+      fallbackUsed: false,
+    });
+    expect(pvuv).toHaveBeenNthCalledWith(2, "event", "open_template", {
+      template: "main-menu",
+    });
+  });
+
+  it("drops queued events after timeout if window.pvuv never becomes available", () => {
+    vi.useFakeTimers();
+    const win: { pvuv?: ReturnType<typeof vi.fn> } = {};
+    vi.stubGlobal("window", win);
+
+    trackEvent("ai_scene_loaded", { screenType: "shop" });
+    vi.advanceTimersByTime(6000);
+
+    const latePvuv = vi.fn();
+    win.pvuv = latePvuv;
+    vi.advanceTimersByTime(1000);
+
+    expect(latePvuv).not.toHaveBeenCalled();
   });
 });

@@ -28,6 +28,71 @@ function stripUndefinedParams(
   return hasEntry ? clean : undefined;
 }
 
+type QueuedPvuvEvent = {
+  name: string;
+  params: CleanTrackParams | undefined;
+};
+
+const MAX_PVUV_QUEUE = 20;
+const PVUV_POLL_INTERVAL_MS = 250;
+const PVUV_MAX_POLL_ATTEMPTS = 20;
+
+let pvuvQueue: QueuedPvuvEvent[] = [];
+let pvuvPollTimer: ReturnType<typeof setInterval> | null = null;
+let pvuvPollAttempts = 0;
+
+function stopPvuvPolling(): void {
+  if (pvuvPollTimer !== null) {
+    clearInterval(pvuvPollTimer);
+    pvuvPollTimer = null;
+  }
+  pvuvPollAttempts = 0;
+}
+
+function sendPvuvEvent(pvuv: PvuvFn, item: QueuedPvuvEvent): void {
+  try {
+    pvuv("event", item.name, item.params);
+  } catch {
+    /* analytics must not interrupt user flows */
+  }
+}
+
+function flushPvuvQueue(pvuv: PvuvFn): void {
+  if (pvuvQueue.length === 0) return;
+  const pending = pvuvQueue;
+  pvuvQueue = [];
+  stopPvuvPolling();
+  for (const item of pending) {
+    sendPvuvEvent(pvuv, item);
+  }
+}
+
+function schedulePvuvFlush(): void {
+  if (pvuvPollTimer !== null || typeof setInterval !== "function") return;
+  pvuvPollAttempts = 0;
+  pvuvPollTimer = setInterval(() => {
+    pvuvPollAttempts += 1;
+    const win =
+      typeof window !== "undefined"
+        ? (window as unknown as { pvuv?: PvuvFn })
+        : undefined;
+    if (typeof win?.pvuv === "function") {
+      flushPvuvQueue(win.pvuv);
+      return;
+    }
+    if (pvuvPollAttempts >= PVUV_MAX_POLL_ATTEMPTS) {
+      pvuvQueue = [];
+      stopPvuvPolling();
+    }
+  }, PVUV_POLL_INTERVAL_MS);
+}
+
+/** @internal Clears any buffered PVUV events; intended for unit tests. */
+export function resetPvuvQueueForTests(): void {
+  pvuvQueue = [];
+  stopPvuvPolling();
+}
+
 export function trackEvent(name: string, params?: TrackParams): void {
   if (typeof window === "undefined") return;
   const win = window as unknown as { gtag?: Gtag; pvuv?: PvuvFn };
@@ -36,11 +101,15 @@ export function trackEvent(name: string, params?: TrackParams): void {
   } catch {
     /* analytics must not interrupt user flows */
   }
+  const cleanParams = stripUndefinedParams(params);
   if (typeof win.pvuv === "function") {
-    try {
-      win.pvuv("event", name, stripUndefinedParams(params));
-    } catch {
-      /* analytics must not interrupt user flows */
-    }
+    flushPvuvQueue(win.pvuv);
+    sendPvuvEvent(win.pvuv, { name, params: cleanParams });
+    return;
   }
+  if (pvuvQueue.length >= MAX_PVUV_QUEUE) {
+    pvuvQueue.shift();
+  }
+  pvuvQueue.push({ name, params: cleanParams });
+  schedulePvuvFlush();
 }
