@@ -8,25 +8,17 @@ test("@full preserves and exports server-backed actions", async ({ page }) => {
   page.on("console", (message) => {
     if (message.type() === "error") consoleErrors.push(message.text());
   });
-  await page.route("https://thumbnails.roblox.com/**", async (route) => {
-    if (!thumbnailAvailable) {
-      await route.fulfill({
-        contentType: "application/json",
-        headers: { "access-control-allow-origin": "*" },
-        body: JSON.stringify({ data: [{ state: "Pending" }] }),
-      });
-      return;
-    }
+  // The editor resolves thumbnails through the same-origin proxy, which calls
+  // thumbnails.roblox.com server-side. Mock the proxy so CI never depends on
+  // Roblox's API (it rate-limits shared runner IPs with 429s); the proxy's
+  // own parsing is covered by app/api/roblox-thumbnail/route.test.ts.
+  await page.route("**/api/roblox-thumbnail?**", async (route) => {
     await route.fulfill({
       contentType: "application/json",
-      headers: { "access-control-allow-origin": "*" },
       body: JSON.stringify({
-        data: [
-          {
-            state: "Completed",
-            imageUrl: "https://tr.rbxcdn.com/editor-test.png",
-          },
-        ],
+        imageUrl: thumbnailAvailable
+          ? "https://tr.rbxcdn.com/editor-test.png"
+          : null,
       }),
     });
   });
