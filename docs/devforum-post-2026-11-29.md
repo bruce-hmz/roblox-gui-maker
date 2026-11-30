@@ -111,6 +111,6 @@ Thanks for reading!
 
 ## 发帖前建议先处理（可选）
 
-1. ~~**代码里的变量名**~~：已处理。导出的 Luau 现在按实例 Name 命名（`play`、`settingsButton`、`settingsPanel`），上面的示例是主菜单模板的实际导出结果。注意首页（网站引擎里的页面，内容在 my-sites-src）的演示代码是旧导出的静态副本，仍是 `el0` 写法，发帖前最好同步。
+1. ~~**代码里的变量名**~~：已处理。导出的 Luau 现在按实例 Name 命名（`play`、`settingsButton`、`settingsPanel`），上面的示例是主菜单模板的实际导出结果。首页演示代码（网站引擎里的静态副本，内容在 my-sites-src）已在 2026-11-30 同步发布。
 2. **开源说法**：首页写着 "open-source on GitHub"，但仓库没有 LICENSE。帖子里没提 GitHub；如果补了许可证，可以在 "Getting it into Studio" 第 2 条后面加一句源码链接，对打消"安不安全"的顾虑有帮助。
 3. **`game-pass-shop` 模板**：在 1280 宽的编辑器里卡片描述被截断，有人从帖子点进去试这个模板会看到。
