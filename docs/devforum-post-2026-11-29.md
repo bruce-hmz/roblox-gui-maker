@@ -54,11 +54,22 @@ gui.Name = "MainMenu"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true
 gui.Parent = player:WaitForChild("PlayerGui")
--- ... frames, buttons, UICorner, UIListLayout ...
-el2.Activated:Connect(function() gui.Enabled = false end)  -- Play
-el3.Activated:Connect(function() el5.Visible = true end)   -- Settings
-el7.Activated:Connect(function() el5.Visible = false end)  -- Close
+-- ... panel, title, play, settingsButton, quit, settingsPanel, closeSettings ...
+
+play.Activated:Connect(function()
+	gui.Enabled = false
+end)
+
+settingsButton.Activated:Connect(function()
+	settingsPanel.Visible = true
+end)
+
+closeSettings.Activated:Connect(function()
+	settingsPanel.Visible = false
+end)
 ```
+
+Variables are named after each instance's Name, so the code reads like your Explorer tree.
 
 2. **Use the free plugin** if you want the instances in StarterGui instead of a runtime script. Click "Copy Plugin JSON" in the editor, then "Import GUI" in Studio. Each import gets an undo waypoint. The plugin is a single `.lua` file with no `HttpService` requests and no `require(id)`, so you can read the whole thing before installing.
 3. **Download a .rbxmx** and use Insert from File (part of the one-time Pro pass, see below).
@@ -100,6 +111,6 @@ Thanks for reading!
 
 ## 发帖前建议先处理（可选）
 
-1. **代码里的变量名**：导出的 Luau 用 `el0`、`el2` 这种名字。DevForum 读者会细看代码，很可能被挑"不够 clean"。改成按实例 Name 命名（如 `playButton`）再发更稳；不改的话，上面的示例已用注释标出每个按钮。
+1. ~~**代码里的变量名**~~：已处理。导出的 Luau 现在按实例 Name 命名（`play`、`settingsButton`、`settingsPanel`），上面的示例是主菜单模板的实际导出结果。注意首页（网站引擎里的页面，内容在 my-sites-src）的演示代码是旧导出的静态副本，仍是 `el0` 写法，发帖前最好同步。
 2. **开源说法**：首页写着 "open-source on GitHub"，但仓库没有 LICENSE。帖子里没提 GitHub；如果补了许可证，可以在 "Getting it into Studio" 第 2 条后面加一句源码链接，对打消"安不安全"的顾虑有帮助。
 3. **`game-pass-shop` 模板**：在 1280 宽的编辑器里卡片描述被截断，有人从帖子点进去试这个模板会看到。

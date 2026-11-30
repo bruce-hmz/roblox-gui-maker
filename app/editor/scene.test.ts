@@ -6,6 +6,7 @@ import {
   createNode,
   duplicateSubtree,
   generateLuau,
+  luauIdentifierBase,
   orderedChildren,
   reparentNode,
   reorderSibling,
@@ -94,14 +95,14 @@ describe("button actions", () => {
   });
 
   it.each([
-    ["show", "el0.Visible = true"],
-    ["hide", "el0.Visible = false"],
-    ["toggle", "el0.Visible = not el0.Visible"],
+    ["show", "panel.Visible = true"],
+    ["hide", "panel.Visible = false"],
+    ["toggle", "panel.Visible = not panel.Visible"],
   ] as const)("generates %s panel behavior", (type, statement) => {
     const code = generateLuau(actionScene({ type, targetId: "panel" }));
 
-    expect(code).toContain("el0.Visible = false");
-    expect(code).toContain("el1.Activated:Connect(function()");
+    expect(code).toContain("panel.Visible = false");
+    expect(code).toContain("button.Activated:Connect(function()");
     expect(code).toContain(statement);
   });
 
@@ -191,7 +192,7 @@ describe("button actions", () => {
   it("does not emit remote services for visibility-only actions", () => {
     const code = generateLuau(actionScene({ type: "toggle", targetId: "panel" }));
 
-    expect(code).toContain("el0.Visible = not el0.Visible");
+    expect(code).toContain("panel.Visible = not panel.Visible");
     expect(code).not.toContain("ReplicatedStorage");
   });
 });
@@ -206,9 +207,9 @@ describe("transition tweens", () => {
       }),
     );
     expect(code).toContain('local TweenService = game:GetService("TweenService")');
-    expect(code).toContain("TweenService:Create(el0");
-    expect(code).toContain("el0.Visible = true");
-    expect(code).toContain("el0.Size = UDim2.fromScale(0.5, 0.5)");
+    expect(code).toContain("TweenService:Create(panel");
+    expect(code).toContain("panel.Visible = true");
+    expect(code).toContain("panel.Size = UDim2.fromScale(0.5, 0.5)");
     expect(code).toContain("{Size = UDim2.fromScale(1, 1)}");
     expect(code).toContain("TweenInfo.new(0.25");
     expect(code).toContain("tw:Play()");
@@ -224,7 +225,7 @@ describe("transition tweens", () => {
     );
     expect(code).toContain("tw.Completed:Connect(function()");
     expect(code).toContain("{Size = UDim2.fromScale(0.5, 0.5)}");
-    expect(code).toContain("el0.Size = UDim2.fromScale(1, 1)");
+    expect(code).toContain("panel.Size = UDim2.fromScale(1, 1)");
     expect(code).toContain("tw:Play()");
   });
 
@@ -236,15 +237,15 @@ describe("transition tweens", () => {
         transition: { style: "slide", duration: 0.3, direction: "left" },
       }),
     );
-    expect(code).toContain("el0.Visible = true");
-    expect(code).toContain("el0.Position = UDim2.fromScale(-0.2, 0)");
+    expect(code).toContain("panel.Visible = true");
+    expect(code).toContain("panel.Position = UDim2.fromScale(-0.2, 0)");
     expect(code).toContain("{Position = UDim2.fromScale(0, 0)}");
   });
 
   it("does not emit TweenService without a transition", () => {
     const code = generateLuau(actionScene({ type: "show", targetId: "panel" }));
     expect(code).not.toContain("TweenService");
-    expect(code).toContain("el0.Visible = true");
+    expect(code).toContain("panel.Visible = true");
   });
 });
 
@@ -267,11 +268,11 @@ describe("gradient", () => {
         },
       }),
     ]);
-    expect(code).toContain('local el0_grad = Instance.new("UIGradient")');
+    expect(code).toContain('local panel_grad = Instance.new("UIGradient")');
     expect(code).toContain("ColorSequenceKeypoint.new(0, Color3.fromRGB(20, 26, 46))");
     expect(code).toContain("ColorSequenceKeypoint.new(0.5, Color3.fromRGB(0, 162, 255))");
     expect(code).toContain("ColorSequenceKeypoint.new(1, Color3.fromRGB(11, 13, 20))");
-    expect(code).toContain("el0_grad.Rotation = 90");
+    expect(code).toContain("panel_grad.Rotation = 90");
   });
 });
 
@@ -293,15 +294,15 @@ describe("responsive Luau geometry", () => {
       }),
     ]);
 
-    expect(code).toContain("el0.Position = UDim2.new(0.5, 12, 0.25, -4)");
-    expect(code).toContain("el0.Size = UDim2.new(0.4, 20, 0.2, 10)");
-    expect(code).toContain("el0.AnchorPoint = Vector2.new(0.5, 1)");
-    expect(code).toContain('local el0_aspect = Instance.new("UIAspectRatioConstraint")');
-    expect(code).toContain("el0_aspect.AspectRatio = 1.778");
-    expect(code).toContain("el0_aspect.DominantAxis = Enum.DominantAxis.Width");
-    expect(code).toContain('local el0_size = Instance.new("UISizeConstraint")');
-    expect(code).toContain("el0_size.MinSize = Vector2.new(320, 180)");
-    expect(code).toContain("el0_size.MaxSize = Vector2.new(960, 540)");
+    expect(code).toContain("node.Position = UDim2.new(0.5, 12, 0.25, -4)");
+    expect(code).toContain("node.Size = UDim2.new(0.4, 20, 0.2, 10)");
+    expect(code).toContain("node.AnchorPoint = Vector2.new(0.5, 1)");
+    expect(code).toContain('local node_aspect = Instance.new("UIAspectRatioConstraint")');
+    expect(code).toContain("node_aspect.AspectRatio = 1.778");
+    expect(code).toContain("node_aspect.DominantAxis = Enum.DominantAxis.Width");
+    expect(code).toContain('local node_size = Instance.new("UISizeConstraint")');
+    expect(code).toContain("node_size.MinSize = Vector2.new(320, 180)");
+    expect(code).toContain("node_size.MaxSize = Vector2.new(960, 540)");
   });
 
   it("exports scale-only geometry without constraint instances", () => {
@@ -310,8 +311,8 @@ describe("responsive Luau geometry", () => {
       node({ id: "panel", parentId: "root", pos: { x: 0.2, y: 0.3 }, size: { x: 0.4, y: 0.5 } }),
     ]);
 
-    expect(code).toContain("el0.Position = UDim2.new(0.2, 0, 0.3, 0)");
-    expect(code).toContain("el0.Size = UDim2.new(0.4, 0, 0.5, 0)");
+    expect(code).toContain("node.Position = UDim2.new(0.2, 0, 0.3, 0)");
+    expect(code).toContain("node.Size = UDim2.new(0.4, 0, 0.5, 0)");
     expect(code).not.toContain("UIAspectRatioConstraint");
     expect(code).not.toContain("UISizeConstraint");
     expect(code).not.toContain("AnchorPoint");
@@ -347,20 +348,20 @@ describe("visual asset Luau", () => {
       }),
     ]);
 
-    expect(code).toContain('el0.Image = "rbxassetid://1818"');
+    expect(code).toContain('icon.Image = "rbxassetid://1818"');
     expect(code).toContain(
-      "el0.ImageColor3 = Color3.fromRGB(18, 171, 239)"
+      "icon.ImageColor3 = Color3.fromRGB(18, 171, 239)"
     );
-    expect(code).toContain("el0.Rotation = 15");
-    expect(code).toContain('local el0_stroke = Instance.new("UIStroke")');
+    expect(code).toContain("icon.Rotation = 15");
+    expect(code).toContain('local icon_stroke = Instance.new("UIStroke")');
     expect(code).toContain(
-      "el0_stroke.Color = Color3.fromRGB(1, 2, 3)"
+      "icon_stroke.Color = Color3.fromRGB(1, 2, 3)"
     );
-    expect(code).toContain("el0_stroke.Transparency = 0.25");
-    expect(code).toContain("el0_stroke.Thickness = 2");
-    expect(code).toContain("el0_stroke.Parent = el0");
-    expect(code).toContain("el1.TextScaled = true");
-    expect(code).toContain("el1.TextWrapped = true");
+    expect(code).toContain("icon_stroke.Transparency = 0.25");
+    expect(code).toContain("icon_stroke.Thickness = 2");
+    expect(code).toContain("icon_stroke.Parent = icon");
+    expect(code).toContain("title.TextScaled = true");
+    expect(code).toContain("title.TextWrapped = true");
   });
 });
 
@@ -543,8 +544,8 @@ describe("hierarchy mutations", () => {
   it("exports explicit LayoutOrder", () => {
     const code = generateLuau(hierarchyScene());
 
-    expect(code).toContain("el0.LayoutOrder = 0");
-    expect(code).toContain("el3.LayoutOrder = 1");
+    expect(code).toContain("left.LayoutOrder = 0");
+    expect(code).toContain("second.LayoutOrder = 1");
   });
 
   it("normalizes duplicate LayoutOrder values during export", () => {
@@ -554,8 +555,8 @@ describe("hierarchy mutations", () => {
 
     const code = generateLuau(scene);
 
-    expect(code).toContain("el1.LayoutOrder = 0");
-    expect(code).toContain("el3.LayoutOrder = 1");
+    expect(code).toContain("first.LayoutOrder = 0");
+    expect(code).toContain("second.LayoutOrder = 1");
   });
 
   it("appends a duplicated subtree after its siblings", () => {
@@ -599,5 +600,94 @@ describe("hierarchy mutations", () => {
     const created = createNode("TextLabel", scene, "left");
 
     expect(orderedChildren([...scene, created], "left").at(-1)?.id).toBe(created.id);
+  });
+});
+
+describe("Luau variable names", () => {
+  it.each([
+    ["Play", "TextButton", "play"],
+    ["SettingsPanel", "Frame", "settingsPanel"],
+    ["VIP Pass", "Frame", "vipPass"],
+    ["HPBar", "Frame", "hpBar"],
+    ["GAME_TITLE", "TextLabel", "gameTitle"],
+    ["close-button", "TextButton", "closeButton"],
+    ["Day 1", "TextLabel", "day1"],
+    ["1st Place", "TextLabel", "textLabel1stPlace"],
+    ["商店", "Frame", "frame"],
+    ["   ", "TextButton", "textButton"],
+  ] as const)("names %j (%s) as %s", (name, cls, expected) => {
+    expect(luauIdentifierBase(name, cls)).toBe(expected);
+  });
+
+  const namedScene = (names: string[]): SceneNode[] => [
+    node({ id: "root", cls: "ScreenGui", name: "Gui" }),
+    ...names.map((name, i) => node({ id: `n${i}`, name, parentId: "root" })),
+  ];
+  const declaredNodeVars = (code: string) =>
+    [...code.matchAll(/^local (\S+) = Instance\.new\("(?!UI)[A-Za-z]+"\)$/gm)]
+      .map((m) => m[1])
+      .filter((v) => v !== "gui" && v !== "gui_bg");
+
+  it("names variables after instances and numbers repeats in export order", () => {
+    const code = generateLuau(namedScene(["Slot", "Slot", "Slot", "Day 1", "Day 1"]));
+
+    expect(declaredNodeVars(code)).toEqual(["slot", "slot2", "slot3", "day1", "day1_2"]);
+    expect(code).not.toMatch(/\bel\d+\b/);
+  });
+
+  it("never shadows keywords, script locals, remotes, or globals", () => {
+    const code = generateLuau(
+      namedScene(["Gui", "Player", "End", "Game", "Remote0", "Tw", "Script", "Game"])
+    );
+
+    expect(declaredNodeVars(code)).toEqual([
+      "guiFrame",
+      "playerFrame",
+      "endFrame",
+      "gameFrame",
+      "remote0Frame",
+      "twFrame",
+      "scriptFrame",
+      "gameFrame2",
+    ]);
+  });
+
+  it("names a reserved-word button after its class", () => {
+    const code = generateLuau([
+      node({ id: "root", cls: "ScreenGui", name: "Gui" }),
+      node({ id: "b", cls: "TextButton", name: "Settings", parentId: "root", text: "SETTINGS" }),
+      node({ id: "t", cls: "TextLabel", name: "Time", parentId: "root", text: "0:30" }),
+    ]);
+
+    expect(code).toContain('local settingsButton = Instance.new("TextButton")');
+    expect(code).toContain('local timeLabel = Instance.new("TextLabel")');
+  });
+
+  it("emits only valid, unique Luau identifiers for a whole template", () => {
+    const names = ["Main Menu", "PLAY", "Settings", "Settings", "Ünïcode", "4", "a".repeat(80)];
+    const vars = declaredNodeVars(generateLuau(namedScene(names)));
+
+    expect(vars).toHaveLength(names.length);
+    expect(new Set(vars).size).toBe(vars.length);
+    for (const v of vars) expect(v).toMatch(/^[A-Za-z][A-Za-z0-9_]{0,44}$/);
+  });
+
+  it("wires button handlers to the named variables", () => {
+    const code = generateLuau([
+      node({ id: "root", cls: "ScreenGui", name: "Gui" }),
+      node({ id: "panel", name: "SettingsPanel", parentId: "root", initialVisible: false }),
+      node({
+        id: "btn",
+        cls: "TextButton",
+        name: "Settings Button",
+        parentId: "root",
+        text: "SETTINGS",
+        action: { type: "toggle", targetId: "panel" },
+      }),
+    ]);
+
+    expect(code).toContain('local settingsButton = Instance.new("TextButton")');
+    expect(code).toContain("settingsButton.Activated:Connect(function()");
+    expect(code).toContain("settingsPanel.Visible = not settingsPanel.Visible");
   });
 });
