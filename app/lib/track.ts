@@ -95,13 +95,24 @@ export function resetPvuvQueueForTests(): void {
 
 export function trackEvent(name: string, params?: TrackParams): void {
   if (typeof window === "undefined") return;
-  const win = window as unknown as { gtag?: Gtag; pvuv?: PvuvFn };
+  const win = window as unknown as {
+    gtag?: Gtag;
+    pvuv?: PvuvFn;
+    posthog?: { capture?: (event: string, props?: CleanTrackParams) => void };
+  };
   try {
     win.gtag?.("event", name, params);
   } catch {
     /* analytics must not interrupt user flows */
   }
   const cleanParams = stripUndefinedParams(params);
+  try {
+    if (typeof win.posthog?.capture === "function") {
+      win.posthog.capture(name, cleanParams);
+    }
+  } catch {
+    /* analytics must not interrupt user flows */
+  }
   if (typeof win.pvuv === "function") {
     flushPvuvQueue(win.pvuv);
     sendPvuvEvent(win.pvuv, { name, params: cleanParams });

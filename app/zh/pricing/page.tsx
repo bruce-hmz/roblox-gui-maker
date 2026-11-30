@@ -78,7 +78,7 @@ export default function ZhPricingPage() {
             一次性买断 · 无月费订阅 · 免装 Studio 插件
           </p>
           <h1 className="text-3xl md:text-4xl font-bold tracking-tight mb-3">
-            Luau 代码永久免费，按需买断 Studio 成品交付包
+            价格方案 — Luau 代码永久免费，按需买断原生 .rbxmx 与游戏 UI 套件
           </h1>
           <p className="text-ink-dim leading-relaxed">
             可视化拖拽排版、客户端与服务端 Luau 脚本复制下载、以及单张 512×512
@@ -153,7 +153,7 @@ export default function ZhPricingPage() {
               <tbody className="divide-y divide-line text-ink-dim">
                 <tr className="bg-primary/5">
                   <td className="px-4 py-2.5 font-semibold text-ink">Roblox GUI Maker 买断版</td>
-                  <td className="px-4 py-2.5 font-semibold text-focus">USD 4.90 – 19.90 买断</td>
+                  <td className="px-4 py-2.5 font-semibold text-focus">USD 9.90 – 19.90 买断</td>
                   <td className="px-4 py-2.5 text-ink">即时导出 .rbxmx + 全部 6 套 UI Kit</td>
                   <td className="px-4 py-2.5">无限个商业 Roblox 项目可用</td>
                 </tr>

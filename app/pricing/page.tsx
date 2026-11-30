@@ -158,7 +158,7 @@ export default function PricingPage() {
               <tbody className="divide-y divide-line text-ink-dim">
                 <tr className="bg-primary/5">
                   <td className="px-4 py-2.5 font-semibold text-ink">Roblox GUI Maker Starter / All-Access</td>
-                  <td className="px-4 py-2.5 font-semibold text-focus">USD 4.90 – 19.90 once</td>
+                  <td className="px-4 py-2.5 font-semibold text-focus">USD 9.90 – 19.90 once</td>
                   <td className="px-4 py-2.5 text-ink">Included (instant XML export + 6 UI Kits)</td>
                   <td className="px-4 py-2.5">Unlimited commercial games</td>
                 </tr>
