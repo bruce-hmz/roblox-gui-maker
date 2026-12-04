@@ -9,6 +9,9 @@ import { PropertiesPanel } from "./PropertiesPanel";
 import { CodePanel, type CodeOutput } from "./CodePanel";
 import { ScenePreview } from "./ScenePreview";
 import { SAMPLE_SCENE, type DeviceKind, type RobloxClass, type SceneNode } from "./catalog";
+import { exampleScene, getAiExample } from "./ai/examples";
+import { getTemplate } from "./templates";
+import { applyTheme, getTheme } from "./themes";
 import {
   parseSceneDocument,
   sanitizeScene,
@@ -88,7 +91,7 @@ function loadSaved(): Saved | null {
 function stripFunnelParams() {
   const currentUrl = new URL(window.location.href);
   let changed = false;
-  for (const param of ["template", "example", "generated"]) {
+  for (const param of ["template", "example", "generated", "theme"]) {
     if (currentUrl.searchParams.has(param)) {
       currentUrl.searchParams.delete(param);
       changed = true;
@@ -320,10 +323,95 @@ export function Editor({
     setSelectedId(id);
   }
 
-  // Restore the saved workspace on mount — only when no template was requested
-  // via ?template=. Runs after mount (client-only) so SSR HTML isn't mismatched.
+  // Resolve entry scene on mount: explicit initialScene prop wins; otherwise
+  // inspect ?template= / ?example= (+ optional ?theme=), then ?generated=1
+  // (sessionStorage AI handoff), then localStorage autosave. Runs after mount
+  // (client-only) so /editor stays statically prerendered without hydration
+  // mismatches.
   useEffect(() => {
-    if (initialScene) return;
+    if (initialScene) {
+      if (templateSlug) trackEvent("open_template", { template: templateSlug });
+      if (exampleSlug) trackEvent("open_example", { example: exampleSlug });
+      return;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const templateParam = params.get("template");
+    const exampleParam = params.get("example");
+    const themeParam = params.get("theme");
+
+    let entryScene = templateParam
+      ? getTemplate(templateParam)?.scene
+      : undefined;
+    const resolvedTemplate =
+      entryScene && templateParam ? templateParam : undefined;
+    let resolvedExample: string | undefined;
+
+    if (!entryScene && exampleParam) {
+      const aiExample = getAiExample(exampleParam);
+      if (aiExample) {
+        entryScene = exampleScene(aiExample);
+        resolvedExample = exampleParam;
+      }
+    }
+
+    if (entryScene && themeParam) {
+      const palette = getTheme(themeParam);
+      if (palette) entryScene = applyTheme(entryScene, palette);
+    }
+
+    if (entryScene) {
+      const cloned = cloneScene(entryScene);
+      sceneRef.current = cloned;
+      setScene(cloned);
+      setSelectedId("play");
+      history.current = { stack: [cloneScene(cloned)], index: 0 };
+      if (resolvedTemplate) {
+        trackEvent("open_template", { template: resolvedTemplate });
+      } else if (resolvedExample) {
+        trackEvent("open_example", { example: resolvedExample });
+      }
+      return;
+    }
+
+    if (params.get("generated") === "1") {
+      stripFunnelParams();
+      try {
+        const raw = window.sessionStorage.getItem(AI_HANDOFF_KEY);
+        if (raw) {
+          const handoff = JSON.parse(raw) as AiHandoff;
+          const handoffScene = sanitizeScene(handoff.scene);
+          window.sessionStorage.removeItem(AI_HANDOFF_KEY);
+          if (handoffScene) {
+            sceneRef.current = handoffScene;
+            setScene(handoffScene);
+            // Pre-select a safe, easy-to-understand node so the properties panel is
+            // immediately live (selection alone never counts as an edit).
+            setSelectedId(pickOnboardingNode(handoffScene)?.id ?? null);
+            history.current = { stack: [cloneScene(handoffScene)], index: 0 };
+            const info: AiInfo = {
+              prompt: handoff.prompt,
+              screenType: handoff.meta.screenType,
+              locale: handoff.locale === "zh" ? "zh" : "en",
+            };
+            aiInfoRef.current = info;
+            setAiInfo(info);
+            // One-time activation hint per browser session.
+            const showOnboarding = !onboardingSeen();
+            if (showOnboarding) markOnboardingSeen();
+            setAiOnboarding(showOnboarding);
+            trackEvent("ai_scene_loaded", {
+              screenType: handoff.meta.screenType,
+              fallbackUsed: handoff.meta.fallbackUsed === "template",
+            });
+            return;
+          }
+        }
+      } catch {
+        // malformed handoff — fall through to the normal blank/restored state
+      }
+    }
+
     const saved = loadSaved();
     if (!saved) return;
     sceneRef.current = saved.scene;
@@ -332,59 +420,6 @@ export function Editor({
     history.current = { stack: [cloneScene(saved.scene)], index: 0 };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // AI funnel: consume the homepage handoff (sessionStorage) when arriving
-  // via /editor?generated=1. Runs after the localStorage-restore effect so an
-  // AI scene always wins over a stale autosave.
-  useEffect(() => {
-    if (initialScene) return;
-    if (new URLSearchParams(window.location.search).get("generated") !== "1") return;
-    stripFunnelParams();
-    try {
-      const raw = window.sessionStorage.getItem(AI_HANDOFF_KEY);
-      if (!raw) return;
-      const handoff = JSON.parse(raw) as AiHandoff;
-      const scene = sanitizeScene(handoff.scene);
-      window.sessionStorage.removeItem(AI_HANDOFF_KEY);
-      if (!scene) return;
-      sceneRef.current = scene;
-      setScene(scene);
-      // Pre-select a safe, easy-to-understand node so the properties panel is
-      // immediately live (selection alone never counts as an edit).
-      setSelectedId(pickOnboardingNode(scene)?.id ?? null);
-      history.current = { stack: [cloneScene(scene)], index: 0 };
-      const info: AiInfo = {
-        prompt: handoff.prompt,
-        screenType: handoff.meta.screenType,
-        locale: handoff.locale === "zh" ? "zh" : "en",
-      };
-      aiInfoRef.current = info;
-      setAiInfo(info);
-      // One-time activation hint per browser session.
-      const showOnboarding = !onboardingSeen();
-      if (showOnboarding) markOnboardingSeen();
-      setAiOnboarding(showOnboarding);
-      trackEvent("ai_scene_loaded", {
-        screenType: handoff.meta.screenType,
-        fallbackUsed: handoff.meta.fallbackUsed === "template",
-      });
-    } catch {
-      // malformed handoff — fall through to the normal blank/restored state
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Template funnel: fire once when the editor opens with a loaded template
-  // (page.tsx passes templateSlug only when ?template=<slug> resolved to a real
-  // scene, so this never fires for blank or restored sessions).
-  useEffect(() => {
-    if (templateSlug) trackEvent("open_template", { template: templateSlug });
-  }, [templateSlug]);
-
-  // Example funnel: fixed AI examples loaded without an LLM call.
-  useEffect(() => {
-    if (exampleSlug) trackEvent("open_example", { example: exampleSlug });
-  }, [exampleSlug]);
 
   // Autosave (debounced) so refresh doesn't lose work.
   useEffect(() => {

@@ -84,20 +84,28 @@ function decodeBase64Url(encoded: string): Uint8Array<ArrayBuffer> | null {
   }
 }
 
+let cachedHmacKey: { secret: string; cryptoKey: CryptoKey } | null = null;
+
 async function importHmacKey(secret: string): Promise<CryptoKey> {
-  if (secret.trim().length < MIN_SECRET_LENGTH) {
+  const trimmed = secret.trim();
+  if (trimmed.length < MIN_SECRET_LENGTH) {
     throw new Error(
       `Pro Pass signing secret must be at least ${MIN_SECRET_LENGTH} characters.`
     );
   }
-  const secretBytes = new TextEncoder().encode(secret.trim());
-  return crypto.subtle.importKey(
+  if (cachedHmacKey && cachedHmacKey.secret === trimmed) {
+    return cachedHmacKey.cryptoKey;
+  }
+  const secretBytes = new TextEncoder().encode(trimmed);
+  const cryptoKey = await crypto.subtle.importKey(
     "raw",
     secretBytes,
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign", "verify"]
   );
+  cachedHmacKey = { secret: trimmed, cryptoKey };
+  return cryptoKey;
 }
 
 function isValidClaimsShape(candidate: unknown): candidate is ProPassClaims {

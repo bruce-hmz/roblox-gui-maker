@@ -1,25 +1,7 @@
 import type { NextConfig } from "next";
+import { buildSecurityHeaders } from "./app/lib/security-headers";
 
 const isProd = process.env.NODE_ENV === "production";
-
-// CSP: GA's gtag loads from googletagmanager and beacons to google-analytics,
-// PVUV loads from www.pvuv.ai and beacons to in.pvuv.ai, and PostHog loads
-// from us-assets.i.posthog.com and beacons to us.i.posthog.com; the inline
-// config + Next bootstrap need 'unsafe-inline'; dev (HMR/eval) gets
-// 'unsafe-eval', which is dropped in production.
-const csp = [
-  "default-src 'self'",
-  isProd
-    ? "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.pvuv.ai https://us-assets.i.posthog.com"
-    : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https:",
-  "font-src 'self' data:",
-  "connect-src 'self' https://thumbnails.roblox.com https://www.google.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com https://stats.g.doubleclick.net https://in.pvuv.ai https://us.i.posthog.com https://us-assets.i.posthog.com",
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-].join("; ");
 
 const nextConfig: NextConfig = {
   // The parent directory also contains a lockfile, which would make Turbopack
@@ -59,16 +41,7 @@ const nextConfig: NextConfig = {
       },
       {
         source: "/(.*)",
-        headers: [
-          { key: "Content-Security-Policy", value: csp },
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          {
-            key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=(), interest-cohort=()",
-          },
-          { key: "X-Frame-Options", value: "DENY" },
-        ],
+        headers: buildSecurityHeaders(isProd),
       },
     ];
   },

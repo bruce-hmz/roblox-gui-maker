@@ -594,7 +594,8 @@ for (const file of allHtmlFiles) {
   if (
     path === "/_global-error" ||
     path === "/_not-found" ||
-    path === "/pro/success"
+    path === "/pro/success" ||
+    path === "/editor"
   ) {
     continue;
   }

@@ -69,7 +69,7 @@ export function createStudioRbxmxZip(
     filename: `${baseName}.zip`,
     rbxmxFilename: rbxmxName,
     rbxmxXml,
-    bytes: zipSync(files),
+    bytes: zipSync(files, { level: 1 }),
   };
 }
 
@@ -177,7 +177,7 @@ export function createKitProPackage(kit: Kit): KitProPackage {
 
   return {
     filename: `${kit.slug}-pro.zip`,
-    bytes: zipSync(files),
+    bytes: zipSync(files, { level: 1 }),
   };
 }
 
@@ -208,6 +208,6 @@ export function createAllIconsPackZip(): IconPackZip {
 
   return {
     filename: "roblox-gamepass-icon-pack-pro.zip",
-    bytes: zipSync(files),
+    bytes: zipSync(files, { level: 1 }),
   };
 }

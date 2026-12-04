@@ -10,8 +10,9 @@
     "test:e2e:smoke": "playwright test --grep @smoke",
     "test:e2e:full": "playwright test --grep @full",
     "capture:previews": "node scripts/capture-previews.mjs",
-    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
+    "build:cf": "opennextjs-cloudflare build && node scripts/prepare-worker-assets.mjs",
+    "preview": "npm run build:cf && opennextjs-cloudflare preview",
+    "deploy": "npm run build:cf && opennextjs-cloudflare deploy"
   },
   "dependencies": {
     "@fontsource/inter": "^5.2.8",

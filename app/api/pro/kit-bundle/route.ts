@@ -23,7 +23,23 @@ function jsonError(error: string, message: string, status: number): Response {
   });
 }
 
-export async function GET(request: Request): Promise<Response> {
+export function bundleFilenameForTarget(target: string): string {
+  return target === "all-icons"
+    ? "roblox-gamepass-icon-pack-pro.zip"
+    : `${target}-pro.zip`;
+}
+
+export type KitBundleRouteContext = {
+  params?: Promise<Record<string, never>>;
+  assets?: {
+    fetch(input: RequestInfo | URL): Promise<Response>;
+  };
+};
+
+export async function GET(
+  request: Request,
+  context?: KitBundleRouteContext
+): Promise<Response> {
   const target = (new URL(request.url).searchParams.get("target") ?? "").trim();
   if (!target) {
     return jsonError(
@@ -72,6 +88,27 @@ export async function GET(request: Request): Promise<Response> {
       `Your Single Kit Pass (${claims.kitSlug ?? "editor-only"}) does not include "${target}". Upgrade to the All-Access Pro Pass to unlock all 6 kits and 48 icons.`,
       403
     );
+  }
+
+  if (context && "assets" in context && context.assets) {
+    try {
+      const assetRes = await context.assets.fetch(
+        `http://assets.local/cdn-cgi/_rgm_pro_bundles/${encodeURIComponent(target)}.zip`
+      );
+      if (assetRes.ok && assetRes.body) {
+        return new Response(assetRes.body, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/zip",
+            "Content-Disposition": `attachment; filename="${bundleFilenameForTarget(target)}"`,
+            "Cache-Control": "no-store",
+          },
+        });
+      }
+      await assetRes.body?.cancel();
+    } catch {
+      // Fall back to on-demand ZIP assembly if static bundle is unavailable.
+    }
   }
 
   const bundle =

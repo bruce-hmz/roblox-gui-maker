@@ -260,6 +260,8 @@ export function parseWaffoAmountCents(value: unknown): number | null {
   return null;
 }
 
+let cachedWaffoSigningKey: { rawKey: string; cryptoKey: CryptoKey } | null = null;
+
 async function signWaffoRequest(
   privateKeyRaw: string,
   path: string,
@@ -267,19 +269,24 @@ async function signWaffoRequest(
   bodyString: string
 ): Promise<string> {
   let signingKey: CryptoKey;
-  try {
-    signingKey = await crypto.subtle.importKey(
-      "pkcs8",
-      privateKeyPemToPkcs8(privateKeyRaw),
-      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-      false,
-      ["sign"]
-    );
-  } catch (error) {
-    if (error instanceof WaffoConfigError) throw error;
-    throw new WaffoConfigError(
-      "WAFFO_PRIVATE_KEY could not be imported as an RSA private key."
-    );
+  if (cachedWaffoSigningKey && cachedWaffoSigningKey.rawKey === privateKeyRaw) {
+    signingKey = cachedWaffoSigningKey.cryptoKey;
+  } else {
+    try {
+      signingKey = await crypto.subtle.importKey(
+        "pkcs8",
+        privateKeyPemToPkcs8(privateKeyRaw),
+        { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+        false,
+        ["sign"]
+      );
+      cachedWaffoSigningKey = { rawKey: privateKeyRaw, cryptoKey: signingKey };
+    } catch (error) {
+      if (error instanceof WaffoConfigError) throw error;
+      throw new WaffoConfigError(
+        "WAFFO_PRIVATE_KEY could not be imported as an RSA private key."
+      );
+    }
   }
 
   const bodyDigest = await crypto.subtle.digest(
