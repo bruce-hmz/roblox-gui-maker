@@ -108,7 +108,7 @@ test("@full preserves and exports server-backed actions", async ({ page }) => {
   await page.reload();
   await expect(page.locator('[data-image-state="unavailable"]')).toBeVisible();
   await page.getByRole("button", { name: "Hierarchy" }).click();
-  await page.getByRole("treeitem", { name: /Image Image/ }).click();
+  await page.getByRole("treeitem", { name: "Image", exact: true }).click();
   await expect(assetId).toHaveValue("rbxassetid://1818");
   await expect(
     page.getByRole("textbox", { name: "Image tint", exact: true })
@@ -123,7 +123,7 @@ test("@full preserves and exports server-backed actions", async ({ page }) => {
   await expect(
     page.getByRole("spinbutton", { name: "Stroke thickness" })
   ).toHaveValue("2");
-  await page.getByRole("treeitem", { name: /Title Title/ }).click();
+  await page.getByRole("treeitem", { name: "Title", exact: true }).click();
   await expect(
     page.getByRole("checkbox", { name: "Scale text to fit" })
   ).toBeChecked();
@@ -171,7 +171,7 @@ test("@full preserves and exports server-backed actions", async ({ page }) => {
   await expect(page.getByLabel("Client Luau code")).toContainText(
     "TextScaled = true"
   );
-  await page.getByRole("treeitem", { name: /Image Image/ }).click();
+  await page.getByRole("treeitem", { name: "Image", exact: true }).click();
   await expect(assetId).toHaveValue("rbxassetid://1818");
 
   await page.getByRole("button", { name: "Hierarchy" }).click();

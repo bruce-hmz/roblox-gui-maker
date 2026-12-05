@@ -20,6 +20,8 @@ test("@smoke keeps initially hidden layers off the canvas until selected", async
 
 test("@smoke edits and previews a secure Teleport action", async ({ page }) => {
   const consoleErrors = collectConsoleErrors(page);
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
 
   await page.goto("/");
   await expect(page).toHaveTitle(
@@ -148,5 +150,98 @@ test("@smoke edits and previews a secure Teleport action", async ({ page }) => {
       scrollWidth: document.documentElement.scrollWidth,
     }))
   ).toEqual({ innerWidth: 1280, scrollWidth: 1280 });
-  expect(consoleErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);
+  expect(
+    consoleErrors.filter((msg) => !msg.includes("status of 401 (Unauthorized)"))
+  ).toEqual([]);
+});
+
+test("@smoke editor copy Luau, Plugin JSON, Pro modal free fallback, and in-editor AI submit", async ({
+  page,
+}) => {
+  const consoleErrors = collectConsoleErrors(page);
+  const pageErrors: string[] = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.addInitScript(() => {
+    window.dataLayer = [];
+    // Simulate clipboard permission rejection to verify textarea fallback works.
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: () => Promise.reject(new Error("NotAllowedError")),
+      },
+    });
+  });
+  await page.route("**/googletagmanager.com/**", (route) => route.abort());
+  await page.route("**/api/pro/export-rbxmx", (route) =>
+    route.fulfill({
+      status: 401,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: "pro_required",
+        message: "Studio Pro Pass required.",
+      }),
+    })
+  );
+
+  await page.goto("/editor");
+  await page.evaluate(() => window.localStorage.clear());
+  await page.reload();
+
+  // Top bar Copy Luau works even when navigator.clipboard rejects.
+  await page.getByRole("button", { name: "Copy Luau" }).first().click();
+  await expect(
+    page
+      .locator("footer")
+      .getByText("✓ Copied Luau! Paste into StarterGui → LocalScript")
+  ).toBeVisible();
+
+  // Copy Plugin JSON shows confirmation banner and fires copy_plugin_json.
+  await page.getByRole("button", { name: "Copy Plugin JSON" }).click();
+  await expect(
+    page.locator("footer").getByText("✓ Copied Plugin JSON!")
+  ).toBeVisible();
+
+  // Export .rbxmx opens Pro modal; free fallback copies Luau and closes modal.
+  await page.getByRole("button", { name: "Export .rbxmx Pro" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Continue with free Luau script (Copy)" })
+    .click();
+  await expect(dialog).toBeHidden();
+  await expect(
+    page
+      .locator("footer")
+      .getByText("✓ Copied Luau! Paste into StarterGui → LocalScript")
+  ).toBeVisible();
+
+  // In-editor AI Generate prompt chips + submit fire ai_prompt_chip_click and ai_prompt_submit.
+  await page.getByRole("button", { name: "AI Generate" }).click();
+  await page
+    .getByRole("button", { name: "Simulator shop with 6 game passes" })
+    .click();
+  await page.getByRole("button", { name: "Generate GUI" }).click();
+  await expect(page.getByText(/AI-generated ·/)).toBeVisible();
+
+  const events = await page.evaluate(() =>
+    (window.dataLayer ?? []).map((entry) => {
+      const arr = Array.from(entry as ArrayLike<unknown>);
+      return { name: String(arr[1] ?? ""), params: arr[2] };
+    })
+  );
+  expect(events.some((e) => e.name === "copy_plugin_json")).toBe(true);
+  expect(events.some((e) => e.name === "export_code")).toBe(true);
+  expect(events.some((e) => e.name === "ai_prompt_chip_click")).toBe(true);
+  expect(
+    events.some(
+      (e) =>
+        e.name === "ai_prompt_submit" &&
+        (e.params as { regenerate?: boolean } | undefined)?.regenerate === true
+    )
+  ).toBe(true);
+  expect(pageErrors).toEqual([]);
+  expect(
+    consoleErrors.filter((msg) => !msg.includes("status of 401 (Unauthorized)"))
+  ).toEqual([]);
 });

@@ -13,10 +13,17 @@ describe("trackEvent", () => {
     expect(() => trackEvent("page_action", { locale: "en" })).not.toThrow();
   });
 
-  it("forwards events to both window.gtag and window.pvuv", () => {
+  it("forwards events to gtag, pvuv, and posthog (with sendBeacon instant transport)", () => {
     const gtag = vi.fn();
     const pvuv = vi.fn();
-    vi.stubGlobal("window", { gtag, pvuv });
+    const capture = vi.fn();
+    const loadScript = vi.fn();
+    vi.stubGlobal("window", {
+      gtag,
+      pvuv,
+      __phLoadScript: loadScript,
+      posthog: { capture },
+    });
 
     trackEvent("ai_generate_success", {
       screenType: "Shop",
@@ -39,6 +46,35 @@ describe("trackEvent", () => {
       count: 2,
       cached: false,
     });
+    expect(loadScript).toHaveBeenCalledTimes(1);
+    expect(capture).toHaveBeenCalledTimes(1);
+    expect(capture).toHaveBeenCalledWith(
+      "ai_generate_success",
+      {
+        screenType: "Shop",
+        locale: "en",
+        count: 2,
+        cached: false,
+      },
+      { send_instantly: true, transport: "sendBeacon" }
+    );
+  });
+
+  it("prefers window.__phCapture when bootstrapped and keeps identical event name/props as pvuv", () => {
+    const pvuv = vi.fn();
+    const __phCapture = vi.fn();
+    const capture = vi.fn();
+    vi.stubGlobal("window", { pvuv, __phCapture, posthog: { capture } });
+
+    trackEvent("copy_plugin_json", { nodeCount: 12, dropped: undefined });
+
+    expect(pvuv).toHaveBeenCalledWith("event", "copy_plugin_json", {
+      nodeCount: 12,
+    });
+    expect(__phCapture).toHaveBeenCalledWith("copy_plugin_json", {
+      nodeCount: 12,
+    });
+    expect(capture).not.toHaveBeenCalled();
   });
 
   it("strips undefined values for pvuv and passes undefined when empty", () => {

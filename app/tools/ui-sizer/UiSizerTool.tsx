@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { copyTextToClipboard } from "../../lib/browser-io";
 import Link from "next/link";
 import { Check, Copy, Image as ImageIcon, MonitorSmartphone, Search } from "lucide-react";
 import type { Locale } from "../../i18n";
@@ -58,7 +59,8 @@ export function UiSizerTool({ locale = "en" }: { locale?: Locale }) {
   });
 
   async function copyLuau() {
-    await navigator.clipboard.writeText(luauSnippet);
+    const ok = await copyTextToClipboard(luauSnippet);
+    if (!ok) return;
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 1500);
   }
@@ -99,7 +101,8 @@ export function UiSizerTool({ locale = "en" }: { locale?: Locale }) {
 
   async function copyAssetId() {
     if (!resolvedCanonical) return;
-    await navigator.clipboard.writeText(resolvedCanonical);
+    const ok = await copyTextToClipboard(resolvedCanonical);
+    if (!ok) return;
     setCopiedAsset(true);
     setTimeout(() => setCopiedAsset(false), 1500);
   }

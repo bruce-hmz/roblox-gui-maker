@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import {
   Box,
   Circle,
@@ -63,7 +64,7 @@ function createAction(type: string): NodeAction | undefined {
   return undefined;
 }
 
-export function PropertiesPanel({
+export const PropertiesPanel = memo(function PropertiesPanel({
   node,
   scene,
   onChange,
@@ -667,7 +668,7 @@ export function PropertiesPanel({
       )}
     </aside>
   );
-}
+});
 
 function Group({
   icon: Icon,

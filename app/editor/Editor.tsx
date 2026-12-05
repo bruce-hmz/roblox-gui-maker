@@ -1,7 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { Toolbar } from "./Toolbar";
 import { Palette } from "./Palette";
 import { Canvas } from "./Canvas";
@@ -35,6 +43,7 @@ import { generateServerLuau } from "./server-luau";
 import { createProjectPackage } from "./project-package";
 import { ProUpgradeModal } from "../components/ProUpgradeModal";
 import { AI_HANDOFF_KEY, type AiHandoff } from "../lib/ai-handoff";
+import { copyTextToClipboard, triggerBlobDownload } from "../lib/browser-io";
 import { loadClientProStatus, requestEditorRbxmxExport } from "../lib/pro-client";
 import { trackEvent } from "../lib/track";
 import {
@@ -43,6 +52,12 @@ import {
   onboardingSeen,
   pickOnboardingNode,
 } from "./onboarding";
+
+const EDITOR_AI_CHIPS = [
+  "Simulator shop with 6 game passes",
+  "Anime battleground HUD",
+  "RPG inventory with 20 slots",
+];
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 const cloneScene = (s: SceneNode[]): SceneNode[] =>
@@ -55,11 +70,82 @@ const cloneScene = (s: SceneNode[]): SceneNode[] =>
     ...(n.anchor ? { anchor: { ...n.anchor } } : {}),
     ...(n.minSize ? { minSize: { ...n.minSize } } : {}),
     ...(n.maxSize ? { maxSize: { ...n.maxSize } } : {}),
+    ...(n.stroke ? { stroke: { ...n.stroke } } : {}),
     ...(n.gradient ? { gradient: { ...n.gradient } } : {}),
     ...(n.action ? { action: { ...n.action } } : {}),
   }));
-const scenesEqual = (left: SceneNode[], right: SceneNode[]) =>
-  JSON.stringify(left) === JSON.stringify(right);
+
+function vecEqual(
+  a?: { x: number; y: number },
+  b?: { x: number; y: number }
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return a.x === b.x && a.y === b.y;
+}
+
+function nodesEqual(a: SceneNode, b: SceneNode): boolean {
+  if (a === b) return true;
+  if (
+    a.id !== b.id ||
+    a.cls !== b.cls ||
+    a.name !== b.name ||
+    a.parentId !== b.parentId ||
+    a.color !== b.color ||
+    a.transparency !== b.transparency ||
+    a.cornerRadius !== b.cornerRadius ||
+    a.zindex !== b.zindex ||
+    a.text !== b.text ||
+    a.textColor !== b.textColor ||
+    a.textSize !== b.textSize ||
+    a.textScaled !== b.textScaled ||
+    a.textWrapped !== b.textWrapped ||
+    a.font !== b.font ||
+    a.layout !== b.layout ||
+    a.padding !== b.padding ||
+    a.rotation !== b.rotation ||
+    a.aspectRatio !== b.aspectRatio ||
+    a.initialVisible !== b.initialVisible ||
+    a.image !== b.image ||
+    a.imageColor !== b.imageColor ||
+    !vecEqual(a.pos, b.pos) ||
+    !vecEqual(a.size, b.size) ||
+    !vecEqual(a.posOffset, b.posOffset) ||
+    !vecEqual(a.sizeOffset, b.sizeOffset) ||
+    !vecEqual(a.anchor, b.anchor) ||
+    !vecEqual(a.minSize, b.minSize) ||
+    !vecEqual(a.maxSize, b.maxSize)
+  ) {
+    return false;
+  }
+  if (a.stroke !== b.stroke) {
+    if (
+      !a.stroke ||
+      !b.stroke ||
+      a.stroke.color !== b.stroke.color ||
+      a.stroke.transparency !== b.stroke.transparency ||
+      a.stroke.thickness !== b.stroke.thickness
+    ) {
+      return false;
+    }
+  }
+  if (a.gradient !== b.gradient) {
+    if (JSON.stringify(a.gradient) !== JSON.stringify(b.gradient)) return false;
+  }
+  if (a.action !== b.action) {
+    if (JSON.stringify(a.action) !== JSON.stringify(b.action)) return false;
+  }
+  return true;
+}
+
+const scenesEqual = (left: SceneNode[], right: SceneNode[]) => {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) {
+    if (!nodesEqual(left[i]!, right[i]!)) return false;
+  }
+  return true;
+};
 
 // ---- persistence (localStorage) -------------------------------------------
 const STORAGE_KEY = "rgm:scene:v1";
@@ -89,20 +175,24 @@ function loadSaved(): Saved | null {
 // in hand so a refresh restores the autosaved scene instead of reloading the
 // entry scene.
 function stripFunnelParams() {
-  const currentUrl = new URL(window.location.href);
-  let changed = false;
-  for (const param of ["template", "example", "generated", "theme"]) {
-    if (currentUrl.searchParams.has(param)) {
-      currentUrl.searchParams.delete(param);
-      changed = true;
+  try {
+    const currentUrl = new URL(window.location.href);
+    let changed = false;
+    for (const param of ["template", "example", "generated", "theme"]) {
+      if (currentUrl.searchParams.has(param)) {
+        currentUrl.searchParams.delete(param);
+        changed = true;
+      }
     }
+    if (!changed) return;
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`
+    );
+  } catch {
+    // Sandboxed/restricted history environments must not break editing.
   }
-  if (!changed) return;
-  window.history.replaceState(
-    window.history.state,
-    "",
-    `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`
-  );
 }
 
 type AiInfo = { prompt: string; screenType: string; locale: "en" | "zh" };
@@ -142,6 +232,9 @@ export function Editor({
   const aiInfoRef = useRef<AiInfo | null>(null);
   const aiFirstEditFired = useRef(false);
   const sceneRef = useRef(scene);
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+  const autosaveDirty = useRef(false);
   const importRequest = useRef(0);
   const copyRequest = useRef(0);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -157,9 +250,16 @@ export function Editor({
   const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [, force] = useReducer((x) => x + 1, 0);
 
-  const selected = scene.find((n) => n.id === selectedId) ?? null;
-  const clientCode = generateLuau(scene);
-  const serverCode = generateServerLuau(scene);
+  const selected = useMemo(
+    () => scene.find((n) => n.id === selectedId) ?? null,
+    [scene, selectedId]
+  );
+  // Defer full Luau string generation so node selection, dragging, and
+  // property typing stay responsive (INP). Export actions read sceneRef.current
+  // synchronously so copied/downloaded code is always exact.
+  const deferredScene = useDeferredValue(scene);
+  const clientCode = useMemo(() => generateLuau(deferredScene), [deferredScene]);
+  const serverCode = useMemo(() => generateServerLuau(deferredScene), [deferredScene]);
   const canUndo = history.current.index > 0;
   const canRedo = history.current.index < history.current.stack.length - 1;
 
@@ -221,7 +321,7 @@ export function Editor({
     [commit, scheduleCommit]
   );
 
-  function undo() {
+  const undo = useCallback(() => {
     if (commitTimer.current) {
       clearTimeout(commitTimer.current);
       commitTimer.current = null;
@@ -235,9 +335,9 @@ export function Editor({
       setScene(previous);
       force();
     }
-  }
+  }, [commit]);
 
-  function redo() {
+  const redo = useCallback(() => {
     const h = history.current;
     if (h.index < h.stack.length - 1) {
       h.index++;
@@ -246,82 +346,143 @@ export function Editor({
       setScene(next);
       force();
     }
-  }
+  }, []);
 
-  function addNode(cls: RobloxClass) {
-    if (cls === "ScreenGui" && scene.some((n) => n.cls === "ScreenGui")) return;
-    const parentId =
-      selected && (selected.cls === "Frame" || selected.cls === "ScrollingFrame")
-        ? selected.id
-        : null;
-    const node = createNode(cls, scene, parentId);
-    mutate((s) => [...s, node], true);
-    setSelectedId(node.id);
-  }
+  const addNode = useCallback(
+    (cls: RobloxClass) => {
+      const existingScreenGui =
+        cls === "ScreenGui"
+          ? sceneRef.current.find((n) => n.cls === "ScreenGui")
+          : undefined;
+      if (existingScreenGui) {
+        setSelectedId(existingScreenGui.id);
+        return;
+      }
+      const curSelected =
+        sceneRef.current.find((n) => n.id === selectedIdRef.current) ?? null;
+      const parentId =
+        curSelected &&
+        (curSelected.cls === "Frame" || curSelected.cls === "ScrollingFrame")
+          ? curSelected.id
+          : null;
+      const node = createNode(cls, sceneRef.current, parentId);
+      mutate((s) => [...s, node], true);
+      setSelectedId(node.id);
+    },
+    [mutate]
+  );
 
-  function applyDecorator(cls: RobloxClass) {
-    if (!selectedId) return;
-    mutate((s) => {
-      const map = (fn: (n: SceneNode) => SceneNode) => s.map((n) => (n.id === selectedId ? fn(n) : n));
-      if (cls === "UICorner") return map((n) => ({ ...n, cornerRadius: n.cornerRadius > 0 ? 0 : 12 }));
-      if (cls === "UIGradient")
-        return map((n) =>
-          n.gradient
-            ? { ...n, gradient: undefined }
-            : { ...n, gradient: { stops: [{ at: 0, color: shade(n.color, 22) }, { at: 1, color: shade(n.color, -22) }] } }
-        );
-      if (cls === "UIListLayout") return map((n) => ({ ...n, layout: n.layout === "list" ? undefined : "list" }));
-      if (cls === "UIGridLayout") return map((n) => ({ ...n, layout: n.layout === "grid" ? undefined : "grid" }));
-      if (cls === "UIPadding") return map((n) => ({ ...n, padding: n.padding ? undefined : 12 }));
-      return s;
-    }, true);
-  }
+  const applyDecorator = useCallback(
+    (cls: RobloxClass) => {
+      let targetId = selectedIdRef.current;
+      if (!targetId) {
+        const fallbackNode = sceneRef.current.find((n) => n.cls !== "ScreenGui");
+        if (!fallbackNode) return;
+        targetId = fallbackNode.id;
+        setSelectedId(targetId);
+      }
+      mutate((s) => {
+        const map = (fn: (n: SceneNode) => SceneNode) =>
+          s.map((n) => (n.id === targetId ? fn(n) : n));
+        if (cls === "UICorner")
+          return map((n) => ({ ...n, cornerRadius: n.cornerRadius > 0 ? 0 : 12 }));
+        if (cls === "UIGradient")
+          return map((n) =>
+            n.gradient
+              ? { ...n, gradient: undefined }
+              : {
+                  ...n,
+                  gradient: {
+                    stops: [
+                      { at: 0, color: shade(n.color, 22) },
+                      { at: 1, color: shade(n.color, -22) },
+                    ],
+                  },
+                }
+          );
+        if (cls === "UIListLayout")
+          return map((n) => ({
+            ...n,
+            layout: n.layout === "list" ? undefined : "list",
+          }));
+        if (cls === "UIGridLayout")
+          return map((n) => ({
+            ...n,
+            layout: n.layout === "grid" ? undefined : "grid",
+          }));
+        if (cls === "UIPadding")
+          return map((n) => ({ ...n, padding: n.padding ? undefined : 12 }));
+        return s;
+      }, true);
+    },
+    [mutate]
+  );
 
-  function updateNode(id: string, patch: Partial<SceneNode>) {
-    mutate((s) => s.map((n) => (n.id === id ? { ...n, ...patch } : n)));
-  }
+  const updateNode = useCallback(
+    (id: string, patch: Partial<SceneNode>) => {
+      mutate((s) => s.map((n) => (n.id === id ? { ...n, ...patch } : n)));
+    },
+    [mutate]
+  );
 
-  function deleteNode(id: string) {
-    const next = removeSubtree(scene, id);
-    mutate(() => next, true);
-    setSelectedId((cur) => (cur && next.some((node) => node.id === cur) ? cur : null));
-  }
+  const renameNode = useCallback(
+    (id: string, name: string) => {
+      updateNode(id, { name });
+    },
+    [updateNode]
+  );
 
-  function duplicateSelected() {
-    if (!selectedId) return;
-    const result = duplicateSubtree(scene, selectedId);
+  const deleteNode = useCallback(
+    (id: string) => {
+      const next = removeSubtree(sceneRef.current, id);
+      mutate(() => next, true);
+      setSelectedId((cur) =>
+        cur && next.some((node) => node.id === cur) ? cur : null
+      );
+    },
+    [mutate]
+  );
+
+  const duplicateSelected = useCallback(() => {
+    const curSelectedId = selectedIdRef.current;
+    if (!curSelectedId) return;
+    const result = duplicateSubtree(sceneRef.current, curSelectedId);
     if (!result) return;
     mutate((s) => [...s, ...result.nodes], true);
     setSelectedId(result.newId);
-  }
+  }, [mutate]);
 
-  function moveInside(id: string, parentId: string) {
-    const next = reparentNode(scene, id, parentId);
-    if (next === scene) return;
-    mutate(() => next, true);
-    setSelectedId(id);
-  }
+  const moveInside = useCallback(
+    (id: string, parentId: string) => {
+      const currentScene = sceneRef.current;
+      const next = reparentNode(currentScene, id, parentId);
+      if (next === currentScene) return;
+      mutate(() => next, true);
+      setSelectedId(id);
+    },
+    [mutate]
+  );
 
-  function moveRelative(
-    id: string,
-    targetId: string,
-    position: "before" | "after"
-  ) {
-    const moving = scene.find((node) => node.id === id);
-    const target = scene.find((node) => node.id === targetId);
-    if (!moving || !target || target.cls === "ScreenGui") return;
+  const moveRelative = useCallback(
+    (id: string, targetId: string, position: "before" | "after") => {
+      const currentScene = sceneRef.current;
+      const moving = currentScene.find((node) => node.id === id);
+      const target = currentScene.find((node) => node.id === targetId);
+      if (!moving || !target || target.cls === "ScreenGui") return;
 
-    let next = scene;
-    if ((moving.parentId ?? null) !== (target.parentId ?? null)) {
-      if (!target.parentId) return;
-      next = reparentNode(next, id, target.parentId);
-      if (next === scene) return;
-    }
-    const reordered = reorderSibling(next, id, targetId, position);
-    if (reordered === next && next === scene) return;
-    mutate(() => reordered, true);
-    setSelectedId(id);
-  }
+      let next = currentScene;
+      if ((moving.parentId ?? null) !== (target.parentId ?? null)) {
+        if (!target.parentId) return;
+        next = reparentNode(next, id, target.parentId);
+        if (next === currentScene) return;
+      }
+      const reordered = reorderSibling(next, id, targetId, position);
+      if (reordered === next && next === currentScene) return;
+      mutate(() => reordered, true);
+      setSelectedId(id);
+    },
+    [mutate]
+  );
 
   // Resolve entry scene on mount: explicit initialScene prop wins; otherwise
   // inspect ?template= / ?example= (+ optional ?theme=), then ?generated=1
@@ -379,10 +540,16 @@ export function Editor({
       try {
         const raw = window.sessionStorage.getItem(AI_HANDOFF_KEY);
         if (raw) {
-          const handoff = JSON.parse(raw) as AiHandoff;
-          const handoffScene = sanitizeScene(handoff.scene);
+          const handoff = JSON.parse(raw) as Partial<AiHandoff> | null;
+          const handoffScene =
+            handoff && typeof handoff === "object" ? sanitizeScene(handoff.scene) : null;
           window.sessionStorage.removeItem(AI_HANDOFF_KEY);
-          if (handoffScene) {
+          if (
+            handoff &&
+            handoffScene &&
+            handoff.meta &&
+            typeof handoff.meta.screenType === "string"
+          ) {
             sceneRef.current = handoffScene;
             setScene(handoffScene);
             // Pre-select a safe, easy-to-understand node so the properties panel is
@@ -390,7 +557,7 @@ export function Editor({
             setSelectedId(pickOnboardingNode(handoffScene)?.id ?? null);
             history.current = { stack: [cloneScene(handoffScene)], index: 0 };
             const info: AiInfo = {
-              prompt: handoff.prompt,
+              prompt: typeof handoff.prompt === "string" ? handoff.prompt : "",
               screenType: handoff.meta.screenType,
               locale: handoff.locale === "zh" ? "zh" : "en",
             };
@@ -421,17 +588,57 @@ export function Editor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Autosave (debounced) so refresh doesn't lose work.
+  // Autosave (debounced + idle-scheduled, with pagehide flush) so refresh
+  // doesn't lose work and JSON.stringify never blocks interactive frames.
   useEffect(() => {
-    const id = setTimeout(() => {
+    autosaveDirty.current = true;
+    let idleHandle: number | null = null;
+    const persist = () => {
+      autosaveDirty.current = false;
       try {
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ scene, selectedId }));
+        window.localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({ scene: sceneRef.current, selectedId: selectedIdRef.current })
+        );
       } catch {
         // storage full / blocked — ignore, the tool still works in-session
       }
-    }, 400);
-    return () => clearTimeout(id);
+    };
+    const timerId = setTimeout(() => {
+      if (typeof window.requestIdleCallback === "function") {
+        idleHandle = window.requestIdleCallback(persist, { timeout: 60 });
+      } else {
+        persist();
+      }
+    }, 350);
+    return () => {
+      clearTimeout(timerId);
+      if (idleHandle !== null && typeof window.cancelIdleCallback === "function") {
+        window.cancelIdleCallback(idleHandle);
+      }
+    };
   }, [scene, selectedId]);
+
+  useEffect(() => {
+    const flushOnLeave = () => {
+      if (!autosaveDirty.current) return;
+      autosaveDirty.current = false;
+      try {
+        window.localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({ scene: sceneRef.current, selectedId: selectedIdRef.current })
+        );
+      } catch {
+        /* ignore storage block */
+      }
+    };
+    window.addEventListener("pagehide", flushOnLeave);
+    window.addEventListener("beforeunload", flushOnLeave);
+    return () => {
+      window.removeEventListener("pagehide", flushOnLeave);
+      window.removeEventListener("beforeunload", flushOnLeave);
+    };
+  }, []);
 
   function newWorkspace() {
     if (typeof window !== "undefined" && !window.confirm("Start a new GUI? Your current one will be cleared.")) return;
@@ -494,6 +701,11 @@ export function Editor({
     setAiRegenerating(true);
     setAiRegenerateError(null);
     setAiUpgradeSuggested(false);
+    trackEvent("ai_prompt_submit", {
+      promptLength: trimmed.length,
+      locale,
+      regenerate: true,
+    });
     try {
       const proToken = loadClientProStatus()?.token;
       const response = await fetch("/api/generate-gui", {
@@ -524,6 +736,12 @@ export function Editor({
         latencyMs: data.meta.latencyMs,
         regenerate: isRegenerate,
       });
+      if (data.meta.fallbackUsed === "template") {
+        trackEvent("ai_generate_fallback", {
+          screenType: data.meta.screenType,
+          regenerate: true,
+        });
+      }
       sceneRef.current = generated;
       setScene(generated);
       setSelectedId(pickOnboardingNode(generated)?.id ?? null);
@@ -553,76 +771,87 @@ export function Editor({
     return generateAiScene(info.prompt, info.locale, true);
   }
 
-  async function copyPluginJson() {
-    try {
-      const payload = serializeSceneDocument(scene);
-      await navigator.clipboard.writeText(payload);
-      setPluginJsonCopied(true);
-      if (pluginJsonTimer.current) clearTimeout(pluginJsonTimer.current);
-      pluginJsonTimer.current = setTimeout(() => setPluginJsonCopied(false), 2200);
-      trackEvent("copy_plugin_json", { nodeCount: scene.length });
-    } catch {
-      setRbxmxExportError("Clipboard permission denied — unable to copy Plugin JSON.");
+  const copyPluginJson = useCallback(async () => {
+    const currentScene = sceneRef.current;
+    const payload = serializeSceneDocument(currentScene);
+    const ok = await copyTextToClipboard(payload);
+    if (!ok) {
+      setRbxmxExportError(
+        "Clipboard unavailable — use Export JSON instead and paste it into Roblox Studio."
+      );
+      return;
     }
-  }
+    setRbxmxExportError(null);
+    setPluginJsonCopied(true);
+    if (pluginJsonTimer.current) clearTimeout(pluginJsonTimer.current);
+    pluginJsonTimer.current = setTimeout(() => setPluginJsonCopied(false), 3200);
+    trackEvent("copy_plugin_json", { nodeCount: currentScene.length });
+  }, []);
+
+  const triggerCopyPluginJson = useCallback(() => {
+    void copyPluginJson();
+  }, [copyPluginJson]);
 
   // keyboard shortcuts (⌘/Ctrl + Z/Y/D, Delete, Esc, arrows)
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      const t = e.target as HTMLElement | null;
-      if (t?.closest('[data-editor-shortcuts="ignore"]')) return;
-      const typing =
-        !!t &&
-        (t.tagName === "INPUT" ||
-          t.tagName === "TEXTAREA" ||
-          t.tagName === "SELECT" ||
-          t.isContentEditable);
-      const mod = e.metaKey || e.ctrlKey;
-      if (mod && e.key.toLowerCase() === "z") {
-        e.preventDefault();
-        e.shiftKey ? redo() : undo();
-        return;
-      }
-      if (mod && e.key.toLowerCase() === "y") {
-        e.preventDefault();
-        redo();
-        return;
-      }
-      if (mod && e.key.toLowerCase() === "d") {
-        e.preventDefault();
-        duplicateSelected();
-        return;
-      }
-      if (typing) return;
-      if (e.key === "Delete" || e.key === "Backspace") {
-        e.preventDefault();
-        if (selectedId) deleteNode(selectedId);
-        return;
-      }
-      if (e.key === "Escape") {
-        setSelectedId(null);
-        return;
-      }
-      if (selectedId && e.key.startsWith("Arrow")) {
-        e.preventDefault();
-        const node = scene.find((n) => n.id === selectedId);
-        if (!node) return;
-        const step = e.shiftKey ? 0.05 : 0.01;
-        const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
-        const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
-        updateNode(selectedId, {
-          pos: { x: clamp01(node.pos.x + dx), y: clamp01(node.pos.y + dy) },
-        });
-      }
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyHandlerRef.current = (e: KeyboardEvent) => {
+    const t = e.target as HTMLElement | null;
+    if (t?.closest('[data-editor-shortcuts="ignore"]')) return;
+    const typing =
+      !!t &&
+      (t.tagName === "INPUT" ||
+        t.tagName === "TEXTAREA" ||
+        t.tagName === "SELECT" ||
+        t.isContentEditable);
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      e.shiftKey ? redo() : undo();
+      return;
     }
+    if (mod && e.key.toLowerCase() === "y") {
+      e.preventDefault();
+      redo();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "d") {
+      e.preventDefault();
+      duplicateSelected();
+      return;
+    }
+    if (typing) return;
+    if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      if (selectedId) deleteNode(selectedId);
+      return;
+    }
+    if (e.key === "Escape") {
+      setSelectedId(null);
+      return;
+    }
+    if (selectedId && e.key.startsWith("Arrow")) {
+      e.preventDefault();
+      const node = sceneRef.current.find((n) => n.id === selectedId);
+      if (!node) return;
+      const step = e.shiftKey ? 0.05 : 0.01;
+      const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
+      const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
+      updateNode(selectedId, {
+        pos: { x: clamp01(node.pos.x + dx), y: clamp01(node.pos.y + dy) },
+      });
+    }
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keyHandlerRef.current(e);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, []);
 
   useEffect(() => {
     return () => {
       copyRequest.current++;
       if (copyTimer.current) clearTimeout(copyTimer.current);
+      if (pluginJsonTimer.current) clearTimeout(pluginJsonTimer.current);
     };
   }, []);
 
@@ -635,84 +864,112 @@ export function Editor({
     setCopied(null);
   }, [clientCode, serverCode]);
 
-  async function copyCode(output: CodeOutput) {
-    const code = output === "client" ? clientCode : serverCode;
+  const handlePreviewAction = useCallback((id: string) => {
+    const currentScene = sceneRef.current;
+    const notice = previewActionNotice(currentScene, id);
+    if (notice) {
+      setPreviewNotice(notice);
+      return;
+    }
+    setPreviewNotice(null);
+    setPreviewVisibility((current) =>
+      current ? applyPreviewAction(currentScene, current, id) : current
+    );
+  }, []);
+
+  const toggleAiPrompt = useCallback(() => {
+    setAiPromptOpen((open) => !open);
+  }, []);
+
+  const copyCode = useCallback(async (output: CodeOutput) => {
+    const code =
+      output === "client"
+        ? generateLuau(sceneRef.current)
+        : generateServerLuau(sceneRef.current);
     if (code === null) return;
 
     const request = ++copyRequest.current;
-    try {
-      await navigator.clipboard.writeText(code);
-      if (request !== copyRequest.current) return;
-      trackEvent("export_code", { method: "copy", output });
-      trackAiExport(output === "client" ? "copy_client" : "copy_server");
-      if (copyTimer.current) clearTimeout(copyTimer.current);
-      setCopied(output);
-      copyTimer.current = setTimeout(() => {
-        copyTimer.current = null;
-        setCopied((current) => (current === output ? null : current));
-      }, 1600);
-    } catch {
-      if (request !== copyRequest.current) return;
+    const ok = await copyTextToClipboard(code);
+    if (request !== copyRequest.current) return;
+    if (!ok) {
       if (copyTimer.current) {
         clearTimeout(copyTimer.current);
         copyTimer.current = null;
       }
       setCopied(null);
+      setRbxmxExportError(
+        "Clipboard unavailable — select the code below and press Ctrl+C / ⌘C, or click Download .lua."
+      );
+      return;
     }
-  }
+    setRbxmxExportError(null);
+    trackEvent("export_code", { method: "copy", output });
+    trackAiExport(output === "client" ? "copy_client" : "copy_server");
+    if (copyTimer.current) clearTimeout(copyTimer.current);
+    setCopied(output);
+    copyTimer.current = setTimeout(() => {
+      copyTimer.current = null;
+      setCopied((current) => (current === output ? null : current));
+    }, 3200);
+  }, []);
 
-  function downloadCode(output: CodeOutput) {
-    const code = output === "client" ? clientCode : serverCode;
+  const copyClientCode = useCallback(() => {
+    void copyCode("client");
+  }, [copyCode]);
+
+  const downloadCode = useCallback((output: CodeOutput) => {
+    const code =
+      output === "client"
+        ? generateLuau(sceneRef.current)
+        : generateServerLuau(sceneRef.current);
     if (code === null) return;
 
-    const url = URL.createObjectURL(new Blob([code], { type: "text/plain;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = output === "client" ? "roblox-gui.lua" : "roblox-gui.server.lua";
     trackEvent("export_code", { method: output === "client" ? "lua" : "server_lua", output });
     trackAiExport(output === "client" ? "download_lua" : "download_server_lua");
-    link.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function exportProject() {
-    const url = URL.createObjectURL(
-      new Blob([serializeSceneDocument(scene)], {
-        type: "application/json;charset=utf-8",
-      })
+    triggerBlobDownload(
+      new Blob([code], { type: "text/plain;charset=utf-8" }),
+      output === "client" ? "roblox-gui.lua" : "roblox-gui.server.lua"
     );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = sceneDocumentFilename(scene);
+  }, []);
+
+  const exportProject = useCallback(() => {
+    const currentScene = sceneRef.current;
     trackEvent("download_project", { format: "json" });
     trackAiExport("download_json");
-    link.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function downloadProjectPackage() {
-    const projectPackage = createProjectPackage(scene, clientCode, serverCode);
-    const url = URL.createObjectURL(
-      new Blob([new Uint8Array(projectPackage.bytes)], {
-        type: "application/zip",
-      })
+    triggerBlobDownload(
+      new Blob([serializeSceneDocument(currentScene)], {
+        type: "application/json;charset=utf-8",
+      }),
+      sceneDocumentFilename(currentScene)
     );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = projectPackage.filename;
+  }, []);
+
+  const downloadProjectPackage = useCallback(() => {
+    const currentScene = sceneRef.current;
+    const projectPackage = createProjectPackage(
+      currentScene,
+      generateLuau(currentScene),
+      generateServerLuau(currentScene)
+    );
     trackEvent("download_project", { format: "zip" });
     trackAiExport("download_zip");
-    link.click();
-    URL.revokeObjectURL(url);
-  }
+    triggerBlobDownload(
+      new Blob([new Uint8Array(projectPackage.bytes)], {
+        type: "application/zip",
+      }),
+      projectPackage.filename
+    );
+  }, []);
 
-  async function exportRbxmxModel() {
-    if (exportingRbxmx) return;
+  const exportRbxmxRef = useRef(false);
+  const exportRbxmxModel = useCallback(async () => {
+    if (exportRbxmxRef.current) return;
+    exportRbxmxRef.current = true;
     setExportingRbxmx(true);
     setRbxmxExportError(null);
     trackEvent("export_rbxmx_click");
     try {
-      const outcome = await requestEditorRbxmxExport(scene, "rbxmx");
+      const outcome = await requestEditorRbxmxExport(sceneRef.current, "rbxmx");
       if (!outcome.ok) {
         if (outcome.unauthorized) {
           setProModalOpen(true);
@@ -721,14 +978,9 @@ export function Editor({
         }
         return;
       }
-      const downloadUrl = URL.createObjectURL(outcome.blob);
-      const anchor = document.createElement("a");
-      anchor.href = downloadUrl;
-      anchor.download = outcome.filename;
       trackEvent("download_project", { format: "rbxmx" });
       trackAiExport("download_rbxmx");
-      anchor.click();
-      URL.revokeObjectURL(downloadUrl);
+      triggerBlobDownload(outcome.blob, outcome.filename);
     } catch (error) {
       setRbxmxExportError(
         error instanceof Error && error.message
@@ -736,41 +988,50 @@ export function Editor({
           : "Could not export .rbxmx model."
       );
     } finally {
+      exportRbxmxRef.current = false;
       setExportingRbxmx(false);
     }
-  }
+  }, []);
 
-  async function importProject(file: File) {
-    const request = ++importRequest.current;
-    setImportError(null);
-    try {
-      const text = await file.text();
-      if (request !== importRequest.current) return;
-      const imported = parseSceneDocument(text);
-      mutate(() => imported, true);
-      setSelectedId(
-        imported.find((node) => node.cls === "ScreenGui" && !node.parentId)?.id ??
-          imported[0].id
-      );
-      setPreviewVisibility(null);
-      setPreviewNotice(null);
-    } catch (error) {
-      if (request !== importRequest.current) return;
-      setImportError(
-        error instanceof Error && error.message
-          ? error.message
-          : "Could not import this project."
-      );
-    }
-  }
+  const triggerExportRbxmx = useCallback(() => {
+    void exportRbxmxModel();
+  }, [exportRbxmxModel]);
 
-  function togglePreview() {
+  const importProject = useCallback(
+    async (file: File) => {
+      const request = ++importRequest.current;
+      setImportError(null);
+      try {
+        const text = await file.text();
+        if (request !== importRequest.current) return;
+        const imported = parseSceneDocument(text);
+        mutate(() => imported, true);
+        setSelectedId(
+          imported.find((node) => node.cls === "ScreenGui" && !node.parentId)?.id ??
+            imported[0]?.id ??
+            null
+        );
+        setPreviewVisibility(null);
+        setPreviewNotice(null);
+      } catch (error) {
+        if (request !== importRequest.current) return;
+        setImportError(
+          error instanceof Error && error.message
+            ? error.message
+            : "Could not import this project."
+        );
+      }
+    },
+    [mutate]
+  );
+
+  const togglePreview = useCallback(() => {
     setPreviewNotice(null);
     setPreviewVisibility((current) =>
-      current ? null : createPreviewVisibility(scene)
+      current ? null : createPreviewVisibility(sceneRef.current)
     );
     setSelectedId(null);
-  }
+  }, []);
 
   return (
     <>
@@ -861,13 +1122,19 @@ export function Editor({
           </p>
         )}
 
+        {copied === "client" && (
+          <p role="status" className="rounded-lg border border-success/40 bg-success/10 px-3 py-2 text-xs font-medium text-success">
+            ✓ Copied Luau! Paste into StarterGui → LocalScript
+          </p>
+        )}
+
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
             onClick={() => copyCode("client")}
             className="rounded-lg bg-primary px-3 py-2.5 text-xs font-semibold text-on-primary transition hover:brightness-110"
           >
-            {copied === "client" ? "Copied Client Luau" : "Copy Client Luau"}
+            {copied === "client" ? "✓ Copied Client Luau!" : "Copy Client Luau"}
           </button>
           <button
             type="button"
@@ -917,7 +1184,7 @@ export function Editor({
       <Toolbar
         device={device}
         onDevice={setDevice}
-        onExport={() => copyCode("client")}
+        onExport={copyClientCode}
         copied={copied === "client"}
         onUndo={undo}
         onRedo={redo}
@@ -929,42 +1196,63 @@ export function Editor({
         onImportProject={importProject}
         onExportProject={exportProject}
         importError={importError}
-        onToggleAiPrompt={() => setAiPromptOpen((open) => !open)}
+        onToggleAiPrompt={toggleAiPrompt}
         aiPromptOpen={aiPromptOpen}
-        onExportRbxmx={() => void exportRbxmxModel()}
+        onExportRbxmx={triggerExportRbxmx}
         exportingRbxmx={exportingRbxmx}
       />
       {aiPromptOpen && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void generateAiScene(aiPromptInput, aiInfo?.locale ?? "en");
-          }}
-          className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-panel-raised px-4 text-xs"
-        >
-          <span className="shrink-0 font-semibold text-focus">AI Prompt</span>
-          <input
-            type="text"
-            value={aiPromptInput}
-            onChange={(e) => setAiPromptInput(e.target.value)}
-            placeholder="Describe a Roblox GUI to generate (e.g. simulator shop with 6 game passes, RPG inventory, horror menu)..."
-            className="min-w-0 flex-1 rounded-md border border-line bg-input px-3 py-1.5 text-xs text-ink placeholder:text-ink-mute focus:border-focus focus:outline-none"
-          />
-          <button
-            type="submit"
-            disabled={aiRegenerating || !aiPromptInput.trim()}
-            className="shrink-0 rounded-md bg-primary px-3 py-1.5 font-semibold text-on-primary transition hover:brightness-110 disabled:opacity-50"
+        <div className="shrink-0 border-b border-line bg-panel-raised px-4 py-2 text-xs space-y-1.5">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void generateAiScene(aiPromptInput, aiInfo?.locale ?? "en");
+            }}
+            className="flex items-center gap-2"
           >
-            {aiRegenerating ? "Generating…" : "Generate GUI"}
-          </button>
-          <button
-            type="button"
-            onClick={() => setAiPromptOpen(false)}
-            className="rounded-md border border-line px-2.5 py-1.5 text-ink-dim hover:text-ink"
-          >
-            Cancel
-          </button>
-        </form>
+            <span className="shrink-0 font-semibold text-focus">AI Prompt</span>
+            <input
+              type="text"
+              value={aiPromptInput}
+              onChange={(e) => setAiPromptInput(e.target.value)}
+              placeholder="Describe a Roblox GUI to generate (e.g. simulator shop with 6 game passes, RPG inventory, horror menu)..."
+              className="min-w-0 flex-1 rounded-md border border-line bg-input px-3 py-1.5 text-xs text-ink placeholder:text-ink-mute focus:border-focus focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={aiRegenerating || !aiPromptInput.trim()}
+              className="shrink-0 rounded-md bg-primary px-3 py-1.5 font-semibold text-on-primary transition hover:brightness-110 disabled:opacity-50"
+            >
+              {aiRegenerating ? "Generating…" : "Generate GUI"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAiPromptOpen(false)}
+              className="rounded-md border border-line px-2.5 py-1.5 text-ink-dim hover:text-ink"
+            >
+              Cancel
+            </button>
+          </form>
+          <div className="flex flex-wrap items-center gap-1.5 pl-16">
+            <span className="text-[11px] text-ink-mute">Try:</span>
+            {EDITOR_AI_CHIPS.map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                disabled={aiRegenerating}
+                onClick={() => {
+                  const locale = aiInfo?.locale ?? "en";
+                  trackEvent("ai_prompt_chip_click", { chip, locale });
+                  setAiPromptInput(chip);
+                  setAiRegenerateError(null);
+                }}
+                className="rounded-full border border-line bg-panel px-2.5 py-0.5 text-[11px] text-ink-dim transition hover:border-focus hover:text-ink disabled:opacity-50"
+              >
+                {chip}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
       {aiInfo && (
         <div className="flex h-9 shrink-0 items-center gap-3 border-b border-line bg-panel px-4 text-xs select-none">
@@ -1034,7 +1322,7 @@ export function Editor({
           scene={scene}
           selectedId={selectedId}
           onSelect={handleUserSelect}
-          onRename={(id, name) => updateNode(id, { name })}
+          onRename={renameNode}
           onMoveInside={moveInside}
           onMoveRelative={moveRelative}
         />
@@ -1046,17 +1334,7 @@ export function Editor({
           onChange={updateNode}
           previewVisibility={previewVisibility}
           previewNotice={previewNotice}
-          onPreviewAction={(id) => {
-            const notice = previewActionNotice(scene, id);
-            if (notice) {
-              setPreviewNotice(notice);
-              return;
-            }
-            setPreviewNotice(null);
-            setPreviewVisibility((current) =>
-              current ? applyPreviewAction(scene, current, id) : current
-            );
-          }}
+          onPreviewAction={handlePreviewAction}
         />
         <PropertiesPanel
           node={selected}
@@ -1076,10 +1354,10 @@ export function Editor({
         onCopy={copyCode}
         onDownload={downloadCode}
         onDownloadPackage={downloadProjectPackage}
-        onExportRbxmx={() => void exportRbxmxModel()}
+        onExportRbxmx={triggerExportRbxmx}
         exportingRbxmx={exportingRbxmx}
         exportError={rbxmxExportError}
-        onCopyPluginJson={() => void copyPluginJson()}
+        onCopyPluginJson={triggerCopyPluginJson}
         pluginJsonCopied={pluginJsonCopied}
       />
       </div>
@@ -1093,6 +1371,8 @@ export function Editor({
         }
         defaultPlan="starter_rbxmx"
         returnPath="/editor"
+        onContinueFree={copyClientCode}
+        onContinuePluginFree={triggerCopyPluginJson}
       />
     </>
   );

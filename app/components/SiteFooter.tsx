@@ -21,6 +21,8 @@ const BADGES = [
         <img
           src="https://neeed.directory/badges/neeed-badge-light.svg"
           alt="Featured on neeed.directory"
+          loading="lazy"
+          decoding="async"
           className="h-10 w-auto"
         />
       </a>
@@ -37,6 +39,8 @@ const BADGES = [
         <img
           src="https://newtool.site/badges/newtool-light.svg"
           alt="Featured on NewTool.site"
+          loading="lazy"
+          decoding="async"
           className="h-[54px] w-auto"
         />
       </a>
@@ -53,6 +57,8 @@ const BADGES = [
         <img
           src="https://www.launchit.site/badges/launchit-light.svg"
           alt="Featured on Launchit"
+          loading="lazy"
+          decoding="async"
           className="h-[54px] w-auto"
         />
       </a>

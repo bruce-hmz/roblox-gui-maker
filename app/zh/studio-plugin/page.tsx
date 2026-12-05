@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ZhShell } from "../_components/ZhShell";
+import { StudioPluginDownloadLink } from "../../components/StudioPluginDownloadLink";
 
 const PAGE_URL = "https://robloxguimaker.app/zh/studio-plugin";
 const EN_URL = "https://robloxguimaker.app/studio-plugin";
@@ -97,13 +98,12 @@ export default function ZhStudioPluginPage() {
           </p>
 
           <div className="mt-6 flex flex-wrap gap-3">
-            <a
-              href="/studio-plugin/RobloxGuiMakerSync.lua"
-              download="RobloxGuiMakerSync.lua"
+            <StudioPluginDownloadLink
+              locale="zh"
               className="rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-on-primary hover:opacity-90"
             >
               免费下载 RobloxGuiMakerSync.lua
-            </a>
+            </StudioPluginDownloadLink>
             <Link
               href="/editor"
               className="rounded-lg border border-line bg-panel px-5 py-2.5 text-sm font-medium text-ink hover:bg-raised"
