@@ -77,6 +77,26 @@ describe("trackEvent", () => {
     expect(capture).not.toHaveBeenCalled();
   });
 
+  it("sets window.__phForwarded while invoking window.pvuv after PostHog capture so pvuv wrappers do not double-report", () => {
+    const observedFlags: Array<boolean | undefined> = [];
+    const win: {
+      __phForwarded?: boolean;
+      __phCapture?: ReturnType<typeof vi.fn>;
+      pvuv?: ReturnType<typeof vi.fn>;
+    } = {
+      __phCapture: vi.fn(),
+    };
+    win.pvuv = vi.fn(() => {
+      observedFlags.push(win.__phForwarded);
+    });
+    vi.stubGlobal("window", win);
+
+    trackEvent("ai_generate_success", { screenType: "shop" });
+
+    expect(observedFlags).toEqual([true]);
+    expect(win.__phForwarded).toBeUndefined();
+  });
+
   it("strips undefined values for pvuv and passes undefined when empty", () => {
     const gtag = vi.fn();
     const pvuv = vi.fn();

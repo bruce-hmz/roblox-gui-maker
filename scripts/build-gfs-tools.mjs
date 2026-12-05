@@ -1,10 +1,10 @@
 import esbuild from "esbuild";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const SITE_DIR = path.resolve(ROOT, "../my-sites-src/sites/robloxguimaker.app");
-const GAMES_DIR = path.join(SITE_DIR, "games");
+const DEFAULT_SITE_DIR = path.resolve(ROOT, "../my-sites-src/sites/robloxguimaker.app");
 
 const REACT_LIBS = [
   "https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js",
@@ -16,7 +16,7 @@ const PAID_NOTICES_HTML =
   '<div data-gf-if-paid hidden class="mb-4 rounded-xl border border-success/40 bg-success/10 px-4 py-3 text-xs text-success">Payment confirmed! Your Studio Pro access and credits are unlocked.</div>\n' +
   '<div data-gf-if-pending hidden class="mb-4 rounded-xl border border-focus/40 bg-primary/10 px-4 py-3 text-xs text-focus">Payment confirmation in progress — unlock activates automatically once confirmed.</div>';
 
-const TOOLS = [
+export const TOOLS = [
   {
     key: "gui-editor",
     title: "Roblox GUI Editor — Drag, Drop & Export Clean Luau",
@@ -131,6 +131,28 @@ if (el) window.ReactDOM.createRoot(el).render(window.React.createElement(GfsProH
   },
 ];
 
+const JSX_RUNTIME_SHIM = `
+function jsx(type, config, maybeKey) {
+  var R = window.React;
+  if (!config) {
+    return maybeKey !== undefined
+      ? R.createElement(type, { key: maybeKey })
+      : R.createElement(type, null);
+  }
+  if (maybeKey === undefined) return R.createElement(type, config);
+  var props = Object.assign({}, config, { key: maybeKey });
+  return R.createElement(type, props);
+}
+module.exports = {
+  get Fragment() {
+    return window.React.Fragment;
+  },
+  jsx: jsx,
+  jsxs: jsx,
+  jsxDEV: jsx,
+};
+`.trim();
+
 function createGfsAliasPlugin() {
   const gfsDir = path.join(ROOT, "app/gfs-tools");
   const nextLinkPath = path.join(gfsDir, "gfs-next-link.tsx");
@@ -145,6 +167,10 @@ function createGfsAliasPlugin() {
     name: "gfs-shims",
     setup(build) {
       build.onResolve({ filter: /^react$/ }, () => ({ path: "react", namespace: "gfs-global" }));
+      build.onResolve({ filter: /^react\/jsx-(dev-)?runtime$/ }, () => ({
+        path: "react-jsx-runtime",
+        namespace: "gfs-global",
+      }));
       build.onResolve({ filter: /^react-dom(\/client)?$/ }, () => ({
         path: "react-dom",
         namespace: "gfs-global",
@@ -164,6 +190,8 @@ function createGfsAliasPlugin() {
 
       build.onLoad({ filter: /.*/, namespace: "gfs-global" }, (args) => {
         if (args.path === "react") return { contents: "module.exports = window.React;", loader: "js" };
+        if (args.path === "react-jsx-runtime")
+          return { contents: JSX_RUNTIME_SHIM, loader: "js" };
         if (args.path === "react-dom")
           return { contents: "module.exports = window.ReactDOM;", loader: "js" };
         if (args.path === "fflate")
@@ -174,8 +202,35 @@ function createGfsAliasPlugin() {
   };
 }
 
-async function main() {
-  fs.mkdirSync(GAMES_DIR, { recursive: true });
+export function assertGfsBundleSafety(toolKey, js, html = "") {
+  if (!js) throw new Error(`Empty bundle for tool ${toolKey}`);
+  if (js.length >= 380000) {
+    throw new Error(`Tool ${toolKey} JS length ${js.length} exceeds safe limit 380000 (GFS max 400000)`);
+  }
+  if (html.length >= 55000) {
+    throw new Error(`Tool ${toolKey} HTML length ${html.length} exceeds safe limit 55000`);
+  }
+  const transitionalMatches = js.match(/react\.transitional\.element/g) ?? [];
+  if (transitionalMatches.length > 0) {
+    throw new Error(
+      `Tool ${toolKey} leaked React 19 symbol "react.transitional.element" (${transitionalMatches.length}x); React 18 UMD runtime would crash with Error #31`
+    );
+  }
+  const urlNullMatches = js.match(/url\s*:\s*null/g) ?? [];
+  if (urlNullMatches.length > 0) {
+    throw new Error(`Tool ${toolKey} contains forbidden "url:null" (${urlNullMatches.length}x)`);
+  }
+  const srcNullMatches = js.match(/src\s*:\s*null/g) ?? [];
+  if (srcNullMatches.length > 0) {
+    throw new Error(`Tool ${toolKey} contains forbidden "src:null" (${srcNullMatches.length}x)`);
+  }
+}
+
+export async function buildGfsTools({ siteDir = DEFAULT_SITE_DIR, write = true } = {}) {
+  const gamesDir = path.join(siteDir, "games");
+  if (write) {
+    fs.mkdirSync(gamesDir, { recursive: true });
+  }
   const sharedPlugin = createGfsAliasPlugin();
 
   const results = await Promise.all(
@@ -193,6 +248,13 @@ async function main() {
         jsx: "transform",
         jsxFactory: "window.React.createElement",
         jsxFragment: "window.React.Fragment",
+        tsconfigRaw: {
+          compilerOptions: {
+            jsx: "react",
+            jsxFactory: "window.React.createElement",
+            jsxFragmentFactory: "window.React.Fragment",
+          },
+        },
         minify: true,
         write: false,
         define: {
@@ -202,51 +264,68 @@ async function main() {
       });
 
       const js = res.outputFiles[0]?.text ?? "";
-      if (!js) throw new Error(`Empty bundle for tool ${tool.key}`);
-      if (js.length >= 380000) {
-        throw new Error(`Tool ${tool.key} JS length ${js.length} exceeds safe limit 380000 (GFS max 400000)`);
-      }
-      if (tool.html.length >= 55000) {
-        throw new Error(`Tool ${tool.key} HTML length ${tool.html.length} exceeds safe limit 55000`);
+      assertGfsBundleSafety(tool.key, js, tool.html);
+
+      if (write) {
+        const toolDir = path.join(gamesDir, tool.key);
+        fs.mkdirSync(toolDir, { recursive: true });
+        fs.writeFileSync(
+          path.join(toolDir, "tool.json"),
+          JSON.stringify({ key: tool.key, title: tool.title, libs: tool.libs }, null, 2) + "\n",
+          "utf8"
+        );
+        fs.writeFileSync(path.join(toolDir, "tool.html"), tool.html, "utf8");
+        fs.writeFileSync(path.join(toolDir, "tool.js"), js, "utf8");
+        fs.writeFileSync(path.join(toolDir, "tool.css"), tool.css, "utf8");
       }
 
-      const toolDir = path.join(GAMES_DIR, tool.key);
-      fs.mkdirSync(toolDir, { recursive: true });
-      fs.writeFileSync(
-        path.join(toolDir, "tool.json"),
-        JSON.stringify({ key: tool.key, title: tool.title, libs: tool.libs }, null, 2) + "\n",
-        "utf8"
-      );
-      fs.writeFileSync(path.join(toolDir, "tool.html"), tool.html, "utf8");
-      fs.writeFileSync(path.join(toolDir, "tool.js"), js, "utf8");
-      fs.writeFileSync(path.join(toolDir, "tool.css"), tool.css, "utf8");
-
-      return { key: tool.key, jsChars: js.length, htmlChars: tool.html.length };
+      return {
+        key: tool.key,
+        title: tool.title,
+        libs: tool.libs,
+        html: tool.html,
+        css: tool.css,
+        js,
+        jsChars: js.length,
+        htmlChars: tool.html.length,
+      };
     })
   );
 
-  console.table(results);
-
-  // Keep my-sites-src/sites/robloxguimaker.app/theme/script.js SYNC_LUA_SOURCE in sync
-  const luaPath = path.join(ROOT, "public/studio-plugin/RobloxGuiMakerSync.lua");
-  const scriptPath = path.join(SITE_DIR, "theme/script.js");
-  if (fs.existsSync(luaPath) && fs.existsSync(scriptPath)) {
-    const luaSource = fs.readFileSync(luaPath, "utf8");
-    const themeScript = fs.readFileSync(scriptPath, "utf8");
-    const pattern = /(var SYNC_LUA_SOURCE = )"(?:\\.|[^"\\])*"(;)/;
-    if (!pattern.test(themeScript)) {
-      throw new Error(`Could not find SYNC_LUA_SOURCE in ${scriptPath}`);
+  if (write) {
+    // Keep my-sites-src/sites/robloxguimaker.app/theme/script.js SYNC_LUA_SOURCE in sync
+    const luaPath = path.join(ROOT, "public/studio-plugin/RobloxGuiMakerSync.lua");
+    const scriptPath = path.join(siteDir, "theme/script.js");
+    if (fs.existsSync(luaPath) && fs.existsSync(scriptPath)) {
+      const luaSource = fs.readFileSync(luaPath, "utf8");
+      const themeScript = fs.readFileSync(scriptPath, "utf8");
+      const pattern = /(var SYNC_LUA_SOURCE = )"(?:\\.|[^"\\])*"(;)/;
+      if (!pattern.test(themeScript)) {
+        throw new Error(`Could not find SYNC_LUA_SOURCE in ${scriptPath}`);
+      }
+      const updated = themeScript.replace(
+        pattern,
+        (_, prefix, suffix) => prefix + JSON.stringify(luaSource) + suffix
+      );
+      fs.writeFileSync(scriptPath, updated, "utf8");
+      console.log(`Synced RobloxGuiMakerSync.lua (${luaSource.length} chars) -> theme/script.js`);
     }
-    const updated = themeScript.replace(
-      pattern,
-      (_, prefix, suffix) => prefix + JSON.stringify(luaSource) + suffix
-    );
-    fs.writeFileSync(scriptPath, updated, "utf8");
-    console.log(`Synced RobloxGuiMakerSync.lua (${luaSource.length} chars) -> theme/script.js`);
   }
+
+  return results;
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+async function main() {
+  const outIdx = process.argv.indexOf("--out-dir");
+  const outArg = outIdx !== -1 ? process.argv[outIdx + 1] : undefined;
+  const siteDir = path.resolve(outArg || process.env.GFS_OUT_DIR || DEFAULT_SITE_DIR);
+  const results = await buildGfsTools({ siteDir, write: true });
+  console.table(results.map(({ key, jsChars, htmlChars }) => ({ key, jsChars, htmlChars })));
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
