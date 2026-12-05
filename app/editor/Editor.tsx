@@ -734,10 +734,10 @@ export function Editor({
         latencyMs: outcome.meta.latencyMs,
         regenerate: isRegenerate,
       });
-      if (data.meta.fallbackUsed === "template") {
+      if (outcome.meta.fallbackUsed === "template") {
         trackEvent("ai_generate_fallback", {
-          screenType: data.meta.screenType,
-          regenerate: true,
+          screenType: outcome.meta.screenType,
+          regenerate: isRegenerate,
         });
       }
       sceneRef.current = generated;
