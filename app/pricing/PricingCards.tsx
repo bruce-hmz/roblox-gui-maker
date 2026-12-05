@@ -138,8 +138,8 @@ export function PricingCards({ locale = "en" }: { locale?: Locale }) {
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
               <span>
                 {zh
-                  ? "10× AI GUI 生成配额（每小时 30 次 / 每天 150 次）"
-                  : "10× AI GUI quota (30/hr & 150/day vs 3/hr free)"}
+                  ? "含 150 永久 AI 生成积分（叠加每天 5 次免费额度）"
+                  : "150 permanent AI GUI credits included (+ 5 free/day)"}
               </span>
             </li>
             <li className="flex items-start gap-2.5">
@@ -224,8 +224,8 @@ export function PricingCards({ locale = "en" }: { locale?: Locale }) {
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
               <span>
                 {zh
-                  ? "10× AI GUI 生成配额（每小时 30 次 / 每天 150 次）"
-                  : "10× AI GUI quota (30/hr & 150/day vs 3/hr free)"}
+                  ? "含 450 永久 AI 生成积分（叠加每天 5 次免费额度）"
+                  : "450 permanent AI GUI credits included (+ 5 free/day)"}
               </span>
             </li>
             <li className="flex items-start gap-2.5">
@@ -268,6 +268,19 @@ export function PricingCards({ locale = "en" }: { locale?: Locale }) {
                 : `Unlock All-Access (${PRICING_PLANS.pro_all_access.priceDisplay})`}
           </button>
         </div>
+      </div>
+
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel px-4 py-3 text-xs text-ink-dim">
+        <span>
+          {zh
+            ? "Waffo 一次性安全结账 · 无自动续费 · 付款后即时解锁下载 · 支持 14 天退款保障"
+            : "Secured one-time checkout via Waffo · No auto-renewal · Instant unlock · 14-day refund policy"}
+        </span>
+        <span className="text-ink-mute">
+          {zh
+            ? "提示：结账前可选登录 Google，跨设备自动同步积分与 Pro 权限"
+            : "Tip: Sign in with Google before checkout to sync credits across devices"}
+        </span>
       </div>
     </div>
   );

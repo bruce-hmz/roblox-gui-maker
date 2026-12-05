@@ -189,10 +189,38 @@ export function ProUpgradeModal({
           </p>
         </div>
 
-        <div className="mb-4 rounded-xl border border-focus/30 bg-primary/10 px-3.5 py-2 text-xs text-ink">
-          {zh
-            ? "一次买断无月费订阅 —— 对比 $12–$39/月 的 AI 订阅工具或 $50+ 的外包界面套件更划算。"
-            : "One-time buyout with zero monthly fees — compare against $12–$39/mo AI UI subscriptions or $50+ freelance kits."}
+        <div className="mb-4 flex flex-col sm:flex-row items-center gap-3.5 rounded-xl border border-focus/30 bg-surface p-3">
+          <video
+            className="w-full sm:w-48 shrink-0 rounded-lg ring-1 ring-line aspect-video object-cover bg-page"
+            poster="/_a/hero-demo-poster.b89f9e9a32.webp"
+            width={1920}
+            height={1080}
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="metadata"
+            aria-label={
+              zh
+                ? "15 秒预览：提示词生成 Neon HUD 并拖入 Roblox Studio 运行"
+                : "15s preview: prompt to Neon HUD dragged straight into Roblox Studio"
+            }
+          >
+            <source src="/_a/hero-demo.a16da539d9.webm" type="video/webm" />
+            <source src="/_a/hero-demo.13b6fb0767.mp4" type="video/mp4" />
+          </video>
+          <div className="min-w-0 text-xs text-ink-dim space-y-1">
+            <p className="font-semibold text-ink">
+              {zh
+                ? "拖进 StarterGui 直接跑，告别手工拼节点与 $12–$39/月订阅"
+                : "Drop .rbxmx into StarterGui & press Play — no $12–$39/mo subscriptions."}
+            </p>
+            <p>
+              {zh
+                ? "付款后即时解锁下载，支持 14 天退款保障；登录 Google 可跨设备同步积分与权益。"
+                : "Instant unlock right after Waffo checkout, backed by our 14-day refund policy. Optional Google Sign-In syncs credits across devices."}
+            </p>
+          </div>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -230,8 +258,8 @@ export function ProUpgradeModal({
                 <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
                 <span>
                   {zh
-                    ? "10× AI 生成配额（每小时 30 次 / 每天 150 次）"
-                    : "10× AI GUI quota (30/hr & 150/day vs 3/hr free)"}
+                    ? "含 150 永久 AI 生成积分（叠加每天 5 次免费额度）"
+                    : "150 permanent AI GUI credits included (+ 5 free/day)"}
                 </span>
               </li>
               <li className="flex items-start gap-2">
@@ -319,8 +347,8 @@ export function ProUpgradeModal({
                 <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
                 <span>
                   {zh
-                    ? "10× AI 生成配额（每小时 30 次 / 每天 150 次）"
-                    : "10× AI GUI quota (30/hr & 150/day vs 3/hr free)"}
+                    ? "含 450 永久 AI 生成积分（叠加每天 5 次免费额度）"
+                    : "450 permanent AI GUI credits included (+ 5 free/day)"}
                 </span>
               </li>
               <li className="flex items-start gap-2">
@@ -365,8 +393,8 @@ export function ProUpgradeModal({
             <ShieldCheck className="h-4 w-4 shrink-0 text-success" />
             <span>
               {zh
-                ? "Waffo 安全结账 · 付款后点击 Done 立即解锁 ZIP 与 .rbxmx"
-                : "Secured by Waffo · Instant .rbxmx & ZIP unlock right after payment"}
+                ? "Waffo 安全结账 · 付款后即时解锁 .rbxmx 与 ZIP · 14 天退款保障"
+                : "Secured by Waffo · Instant .rbxmx & ZIP unlock · 14-day refund"}
             </span>
           </div>
           <button

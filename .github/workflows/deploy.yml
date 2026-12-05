@@ -1,8 +1,9 @@
 name: Deploy
 
+# Retired from automatic push deploy on 2026-12-05:
+# robloxguimaker.app now runs 100% natively on GeFeiSites main engine (my-sites-src).
+# Keep workflow_dispatch only for emergency manual fallback.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
