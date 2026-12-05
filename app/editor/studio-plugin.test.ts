@@ -10,7 +10,7 @@ const PLUGIN_PATH = resolve(
 describe("RobloxGuiMakerSync.lua", () => {
   const source = readFileSync(PLUGIN_PATH, "utf8");
 
-  it("supports all 7 scene classes and Studio decorators offline", () => {
+  it("supports all 7 scene classes and Studio decorators", () => {
     for (const cls of [
       "ScreenGui",
       "Frame",
@@ -41,7 +41,26 @@ describe("RobloxGuiMakerSync.lua", () => {
     expect(source).toContain("gridLayout.FillDirectionMaxCells");
   });
 
-  it("stays strictly offline with zero remote requests or external requires", () => {
-    expect(source).not.toMatch(/GetAsync|PostAsync|RequestAsync|require\s*\(/);
+  it("supports both Live Sync (6-char pairing + in-place RGM_NodeId upsert) and Offline Paste", () => {
+    expect(source).toContain("Live Sync");
+    expect(source).toContain("Offline Paste");
+    expect(source).toContain("/v1/sessions");
+    expect(source).toContain("/poll?since=");
+    expect(source).toContain("RGM_SceneId");
+    expect(source).toContain("RGM_NodeId");
+    expect(source).toContain("RGM_Managed");
+    expect(source).toContain("plugin.Unloading");
+  });
+
+  it("forbids external require()/loadstring() and pins all network URLs strictly to sync.robloxguimaker.app", () => {
+    expect(source).not.toMatch(/\b(?:require|loadstring)\s*\(/);
+    const urls = source.match(/https?:\/\/[^\s"'`)\\]+/g) ?? [];
+    expect(urls.length).toBeGreaterThan(0);
+    for (const url of urls) {
+      expect(
+        url.startsWith("https://sync.robloxguimaker.app") ||
+          url.startsWith("https://robloxguimaker.app")
+      ).toBe(true);
+    }
   });
 });

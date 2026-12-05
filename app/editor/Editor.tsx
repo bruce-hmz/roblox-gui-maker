@@ -42,6 +42,16 @@ import {
 import { generateServerLuau } from "./server-luau";
 import { createProjectPackage } from "./project-package";
 import { ProUpgradeModal } from "../components/ProUpgradeModal";
+import { StudioSyncModal } from "./StudioSyncModal";
+import {
+  disconnectStudioSession,
+  loadStoredSyncSession,
+  pairStudioSession,
+  pushStudioScene,
+  saveStoredSyncSession,
+  type StudioSyncMode,
+  type StudioSyncSession,
+} from "./studio-sync";
 import { AI_HANDOFF_KEY, type AiHandoff } from "../lib/ai-handoff";
 import { copyTextToClipboard, triggerBlobDownload } from "../lib/browser-io";
 import { generateGuiScene } from "../lib/ai-client";
@@ -270,6 +280,11 @@ export function Editor({
   const [pluginJsonCopied, setPluginJsonCopied] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [proModalOpen, setProModalOpen] = useState(false);
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [syncSession, setSyncSession] = useState<StudioSyncSession | null>(null);
+  const [syncPairing, setSyncPairing] = useState(false);
+  const [syncPushing, setSyncPushing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [exportingRbxmx, setExportingRbxmx] = useState(false);
   const [rbxmxExportError, setRbxmxExportError] = useState<string | null>(null);
   const [aiPromptOpen, setAiPromptOpen] = useState(false);
@@ -295,6 +310,11 @@ export function Editor({
   const copyRequest = useRef(0);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pluginJsonTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncSessionRef = useRef<StudioSyncSession | null>(null);
+  syncSessionRef.current = syncSession;
+  const syncInFlightRef = useRef(false);
+  const lastAutoPushedDocRef = useRef<string | null>(null);
+  const autoSyncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Undo/redo: snapshot stack + pointer. Discrete ops commit immediately;
   // continuous edits (drag/typing/nudge) commit on a debounced timer so a
@@ -845,6 +865,151 @@ export function Editor({
     void copyPluginJson();
   }, [copyPluginJson]);
 
+  const openStudioSyncModal = useCallback(() => {
+    setSyncError(null);
+    setSyncModalOpen(true);
+  }, []);
+
+  const pushCurrentSceneToStudio = useCallback(
+    async (opts?: { auto?: boolean; serializedDocument?: string }) => {
+      const currentSession = syncSessionRef.current;
+      if (!currentSession || syncInFlightRef.current) return;
+      const currentScene = sceneRef.current;
+      const serialized = opts?.serializedDocument ?? serializeSceneDocument(currentScene);
+      syncInFlightRef.current = true;
+      setSyncPushing(true);
+      setSyncError(null);
+      try {
+        const res = await pushStudioScene(currentSession, currentScene, {
+          serializedDocument: serialized,
+        });
+        if (!res.ok) {
+          setSyncError(res.error);
+          if (res.expired) {
+            syncSessionRef.current = null;
+            setSyncSession(null);
+            saveStoredSyncSession(null);
+            setSyncModalOpen(true);
+          }
+          return;
+        }
+        lastAutoPushedDocRef.current = serialized;
+        const latest = syncSessionRef.current;
+        if (latest && latest.code === currentSession.code) {
+          const updated: StudioSyncSession = {
+            ...latest,
+            rev: res.rev,
+            lastPushedAt: res.pushedAt,
+            studioConnected: res.studioConnected,
+          };
+          syncSessionRef.current = updated;
+          setSyncSession(updated);
+          saveStoredSyncSession(updated);
+        }
+        trackEvent("studio_sync_push", {
+          nodeCount: currentScene.length,
+          mode: currentSession.mode,
+          auto: opts?.auto === true,
+          rev: res.rev,
+        });
+      } finally {
+        syncInFlightRef.current = false;
+        setSyncPushing(false);
+      }
+    },
+    []
+  );
+
+  const handlePairStudio = useCallback(
+    async (rawCode: string) => {
+      if (syncPairing) return;
+      setSyncPairing(true);
+      setSyncError(null);
+      try {
+        const res = await pairStudioSession(rawCode);
+        if (!res.ok) {
+          setSyncError(res.error);
+          return;
+        }
+        syncSessionRef.current = res.session;
+        setSyncSession(res.session);
+        saveStoredSyncSession(res.session);
+        lastAutoPushedDocRef.current = null;
+        trackEvent("studio_sync_pair", { studioConnected: res.session.studioConnected });
+        // Push the current scene immediately on connect for instant 1-click magic.
+        void pushCurrentSceneToStudio();
+      } finally {
+        setSyncPairing(false);
+      }
+    },
+    [syncPairing, pushCurrentSceneToStudio]
+  );
+
+  const handleDisconnectStudio = useCallback(() => {
+    const current = syncSessionRef.current;
+    syncSessionRef.current = null;
+    setSyncSession(null);
+    setSyncError(null);
+    lastAutoPushedDocRef.current = null;
+    saveStoredSyncSession(null);
+    if (autoSyncTimer.current) {
+      clearTimeout(autoSyncTimer.current);
+      autoSyncTimer.current = null;
+    }
+    if (current) {
+      void disconnectStudioSession(current);
+    }
+  }, []);
+
+  const handleSyncModeChange = useCallback((mode: StudioSyncMode) => {
+    setSyncSession((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, mode };
+      syncSessionRef.current = next;
+      saveStoredSyncSession(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleAutoSync = useCallback((enabled: boolean) => {
+    setSyncSession((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, autoSync: enabled };
+      syncSessionRef.current = next;
+      saveStoredSyncSession(next);
+      return next;
+    });
+  }, []);
+
+  const triggerPushStudioSync = useCallback(() => {
+    void pushCurrentSceneToStudio();
+  }, [pushCurrentSceneToStudio]);
+
+  useEffect(() => {
+    const restored = loadStoredSyncSession();
+    if (restored) {
+      syncSessionRef.current = restored;
+      setSyncSession(restored);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!syncSession?.autoSync) return;
+    const serialized = serializeSceneDocument(scene);
+    if (serialized === lastAutoPushedDocRef.current) return;
+    if (autoSyncTimer.current) clearTimeout(autoSyncTimer.current);
+    autoSyncTimer.current = setTimeout(() => {
+      autoSyncTimer.current = null;
+      void pushCurrentSceneToStudio({ auto: true, serializedDocument: serialized });
+    }, 350);
+    return () => {
+      if (autoSyncTimer.current) {
+        clearTimeout(autoSyncTimer.current);
+        autoSyncTimer.current = null;
+      }
+    };
+  }, [scene, syncSession?.autoSync, syncSession?.code, pushCurrentSceneToStudio]);
+
   // keyboard shortcuts (⌘/Ctrl + Z/Y/D, Delete, Esc, arrows)
   const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyHandlerRef.current = (e: KeyboardEvent) => {
@@ -865,6 +1030,15 @@ export function Editor({
     if (mod && e.key.toLowerCase() === "y") {
       e.preventDefault();
       redo();
+      return;
+    }
+    if (mod && e.shiftKey && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      if (syncSessionRef.current) {
+        void pushCurrentSceneToStudio();
+      } else {
+        setSyncModalOpen(true);
+      }
       return;
     }
     if (mod && e.key.toLowerCase() === "d") {
@@ -905,6 +1079,7 @@ export function Editor({
       copyRequest.current++;
       if (copyTimer.current) clearTimeout(copyTimer.current);
       if (pluginJsonTimer.current) clearTimeout(pluginJsonTimer.current);
+      if (autoSyncTimer.current) clearTimeout(autoSyncTimer.current);
     };
   }, []);
 
@@ -1210,6 +1385,22 @@ export function Editor({
           >
             {exportingRbxmx ? "Exporting…" : "Export .rbxmx (Pro)"}
           </button>
+          <button
+            type="button"
+            onClick={syncSession ? triggerPushStudioSync : openStudioSyncModal}
+            disabled={syncPushing}
+            className={`col-span-2 rounded-lg border px-3 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+              syncSession
+                ? "border-success/60 bg-success/15 text-success"
+                : "border-focus/50 bg-panel text-focus hover:border-focus"
+            }`}
+          >
+            {syncSession
+              ? syncPushing
+                ? "Pushing to Roblox Studio…"
+                : `Push to Studio (${syncSession.code} · Rev #${syncSession.rev})`
+              : "Live Sync to Roblox Studio (6-char code)"}
+          </button>
         </div>
 
         <div className="rounded-xl border border-line bg-panel">
@@ -1253,6 +1444,9 @@ export function Editor({
         aiPromptOpen={aiPromptOpen}
         onExportRbxmx={triggerExportRbxmx}
         exportingRbxmx={exportingRbxmx}
+        onOpenStudioSync={openStudioSyncModal}
+        studioSyncConnected={syncSession !== null}
+        studioSyncPushing={syncPushing}
       />
       {aiPromptOpen && (
         <div className="shrink-0 border-b border-line bg-panel-raised px-4 py-2 text-xs space-y-1.5">
@@ -1412,8 +1606,29 @@ export function Editor({
         exportError={rbxmxExportError}
         onCopyPluginJson={triggerCopyPluginJson}
         pluginJsonCopied={pluginJsonCopied}
+        onOpenStudioSync={openStudioSyncModal}
+        onPushStudioSync={triggerPushStudioSync}
+        studioSyncConnected={syncSession !== null}
+        studioSyncPushing={syncPushing}
+        studioSyncRev={syncSession?.rev ?? 0}
       />
       </div>
+      <StudioSyncModal
+        open={syncModalOpen}
+        onClose={() => setSyncModalOpen(false)}
+        session={syncSession}
+        pairing={syncPairing}
+        pushing={syncPushing}
+        error={syncError}
+        onPair={(code) => void handlePairStudio(code)}
+        onPushNow={triggerPushStudioSync}
+        onDisconnect={handleDisconnectStudio}
+        onChangeMode={handleSyncModeChange}
+        onToggleAutoSync={handleToggleAutoSync}
+        onCopyPluginJson={triggerCopyPluginJson}
+        pluginJsonCopied={pluginJsonCopied}
+        nodeCount={scene.length}
+      />
       <ProUpgradeModal
         open={proModalOpen}
         onClose={() => setProModalOpen(false)}

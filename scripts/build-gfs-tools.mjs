@@ -226,6 +226,24 @@ async function main() {
   );
 
   console.table(results);
+
+  // Keep my-sites-src/sites/robloxguimaker.app/theme/script.js SYNC_LUA_SOURCE in sync
+  const luaPath = path.join(ROOT, "public/studio-plugin/RobloxGuiMakerSync.lua");
+  const scriptPath = path.join(SITE_DIR, "theme/script.js");
+  if (fs.existsSync(luaPath) && fs.existsSync(scriptPath)) {
+    const luaSource = fs.readFileSync(luaPath, "utf8");
+    const themeScript = fs.readFileSync(scriptPath, "utf8");
+    const pattern = /(var SYNC_LUA_SOURCE = )"(?:\\.|[^"\\])*"(;)/;
+    if (!pattern.test(themeScript)) {
+      throw new Error(`Could not find SYNC_LUA_SOURCE in ${scriptPath}`);
+    }
+    const updated = themeScript.replace(
+      pattern,
+      (_, prefix, suffix) => prefix + JSON.stringify(luaSource) + suffix
+    );
+    fs.writeFileSync(scriptPath, updated, "utf8");
+    console.log(`Synced RobloxGuiMakerSync.lua (${luaSource.length} chars) -> theme/script.js`);
+  }
 }
 
 main().catch((err) => {

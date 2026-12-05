@@ -18,6 +18,7 @@ import {
   Upload,
   Sparkles,
   Boxes,
+  Radio,
 } from "lucide-react";
 import type { DeviceKind } from "./catalog";
 
@@ -46,6 +47,9 @@ type Props = {
   aiPromptOpen?: boolean;
   onExportRbxmx?: () => void;
   exportingRbxmx?: boolean;
+  onOpenStudioSync?: () => void;
+  studioSyncConnected?: boolean;
+  studioSyncPushing?: boolean;
 };
 
 export const Toolbar = memo(function Toolbar({
@@ -67,6 +71,9 @@ export const Toolbar = memo(function Toolbar({
   aiPromptOpen,
   onExportRbxmx,
   exportingRbxmx,
+  onOpenStudioSync,
+  studioSyncConnected = false,
+  studioSyncPushing = false,
 }: Props) {
   return (
     <header className="relative h-12 shrink-0 flex items-center justify-between px-4 bg-panel border-b border-line select-none">
@@ -225,6 +232,34 @@ export const Toolbar = memo(function Toolbar({
           {copied ? <Check className="w-4 h-4 text-success" /> : <Copy className="w-4 h-4 text-focus" />}
           <span>{copied ? "✓ Copied Luau!" : "Copy Luau"}</span>
         </button>
+        {onOpenStudioSync && (
+          <button
+            type="button"
+            onClick={onOpenStudioSync}
+            aria-label={studioSyncConnected ? "Studio Sync Connected" : "Studio Sync"}
+            title={
+              studioSyncConnected
+                ? "Connected to Roblox Studio — click to manage sync or press ⌘⇧S to push"
+                : "Pair with Roblox Studio for 1-click live GUI sync"
+            }
+            className={`relative flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-semibold transition xl:px-3 ${
+              studioSyncConnected
+                ? "border-success/60 bg-success/15 text-success hover:bg-success/20"
+                : "border-line bg-raised text-ink-dim hover:border-focus hover:text-ink"
+            }`}
+          >
+            <Radio className={`w-3.5 h-3.5 ${studioSyncPushing ? "animate-pulse" : ""}`} />
+            <span className="hidden xl:inline">
+              {studioSyncConnected ? "Studio Synced" : "Studio Sync"}
+            </span>
+            {studioSyncConnected && (
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-success"
+              />
+            )}
+          </button>
+        )}
         {onExportRbxmx && (
           <button
             type="button"

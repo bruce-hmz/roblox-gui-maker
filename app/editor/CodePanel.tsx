@@ -2,7 +2,7 @@
 
 import { memo, useState } from "react";
 import Link from "next/link";
-import { Boxes, Check, Copy, Download } from "lucide-react";
+import { Boxes, Check, Copy, Download, Radio } from "lucide-react";
 
 export type CodeOutput = "client" | "server";
 
@@ -18,6 +18,11 @@ type Props = {
   exportError?: string | null;
   onCopyPluginJson?: () => void;
   pluginJsonCopied?: boolean;
+  onOpenStudioSync?: () => void;
+  onPushStudioSync?: () => void;
+  studioSyncConnected?: boolean;
+  studioSyncPushing?: boolean;
+  studioSyncRev?: number;
 };
 
 export const CodePanel = memo(function CodePanel({
@@ -32,6 +37,11 @@ export const CodePanel = memo(function CodePanel({
   exportError = null,
   onCopyPluginJson,
   pluginJsonCopied = false,
+  onOpenStudioSync,
+  onPushStudioSync,
+  studioSyncConnected = false,
+  studioSyncPushing = false,
+  studioSyncRev = 0,
 }: Props) {
   const [activeOutput, setActiveOutput] = useState<CodeOutput>("client");
   const activeCode = activeOutput === "client" ? clientCode : serverCode;
@@ -109,6 +119,30 @@ export const CodePanel = memo(function CodePanel({
               <span className="rounded bg-black/20 px-1 py-0.5 text-[9px] font-bold uppercase tracking-wider">
                 Pro
               </span>
+            </button>
+          )}
+          {onOpenStudioSync && (
+            <button
+              type="button"
+              onClick={studioSyncConnected && onPushStudioSync ? onPushStudioSync : onOpenStudioSync}
+              disabled={studioSyncPushing}
+              title={
+                studioSyncConnected
+                  ? "Push latest GUI directly to connected Roblox Studio session (⌘⇧S)"
+                  : "Connect Roblox Studio plugin for 1-click Live Sync"
+              }
+              className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 ${
+                studioSyncConnected
+                  ? "border-success/60 bg-success/15 text-success hover:bg-success/20"
+                  : "border-line bg-raised text-ink hover:border-focus hover:bg-raised-hi"
+              }`}
+            >
+              <Radio className={`w-3.5 h-3.5 ${studioSyncPushing ? "animate-pulse" : ""}`} />
+              {studioSyncConnected
+                ? studioSyncPushing
+                  ? "Syncing…"
+                  : `Push to Studio${studioSyncRev > 0 ? ` #${studioSyncRev}` : ""}`
+                : "Live Sync"}
             </button>
           )}
           {onCopyPluginJson && (
