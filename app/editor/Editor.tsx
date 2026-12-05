@@ -72,8 +72,26 @@ const cloneScene = (s: SceneNode[]): SceneNode[] =>
     ...(n.minSize ? { minSize: { ...n.minSize } } : {}),
     ...(n.maxSize ? { maxSize: { ...n.maxSize } } : {}),
     ...(n.stroke ? { stroke: { ...n.stroke } } : {}),
-    ...(n.gradient ? { gradient: { ...n.gradient } } : {}),
-    ...(n.action ? { action: { ...n.action } } : {}),
+    ...(n.gradient
+      ? {
+          gradient: {
+            stops: n.gradient.stops.map((st) => ({ ...st })),
+            ...(n.gradient.rotation !== undefined
+              ? { rotation: n.gradient.rotation }
+              : {}),
+          },
+        }
+      : {}),
+    ...(n.action
+      ? {
+          action: {
+            ...n.action,
+            ...("transition" in n.action && n.action.transition
+              ? { transition: { ...n.action.transition } }
+              : {}),
+          },
+        }
+      : {}),
   }));
 
 function vecEqual(
@@ -83,6 +101,46 @@ function vecEqual(
   if (a === b) return true;
   if (!a || !b) return false;
   return a.x === b.x && a.y === b.y;
+}
+
+function gradientsEqual(a?: SceneNode["gradient"], b?: SceneNode["gradient"]): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (a.rotation !== b.rotation || a.stops.length !== b.stops.length) return false;
+  for (let i = 0; i < a.stops.length; i++) {
+    if (a.stops[i]!.at !== b.stops[i]!.at || a.stops[i]!.color !== b.stops[i]!.color) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function actionsEqual(a?: SceneNode["action"], b?: SceneNode["action"]): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.type !== b.type) return false;
+  if (a.type === "hideGui") return true;
+  if (a.type === "remoteEvent" && b.type === "remoteEvent") {
+    return a.eventName === b.eventName && a.argument === b.argument;
+  }
+  if (a.type === "teleport" && b.type === "teleport") {
+    return a.placeId === b.placeId;
+  }
+  if (
+    (a.type === "show" || a.type === "hide" || a.type === "toggle") &&
+    (b.type === "show" || b.type === "hide" || b.type === "toggle")
+  ) {
+    if (a.targetId !== b.targetId) return false;
+    const ta = "transition" in a ? a.transition : undefined;
+    const tb = "transition" in b ? b.transition : undefined;
+    if (ta === tb) return true;
+    if (!ta || !tb) return false;
+    return (
+      ta.style === tb.style &&
+      ta.direction === tb.direction &&
+      ta.duration === tb.duration
+    );
+  }
+  return false;
 }
 
 function nodesEqual(a: SceneNode, b: SceneNode): boolean {
@@ -96,6 +154,7 @@ function nodesEqual(a: SceneNode, b: SceneNode): boolean {
     a.transparency !== b.transparency ||
     a.cornerRadius !== b.cornerRadius ||
     a.zindex !== b.zindex ||
+    a.layoutOrder !== b.layoutOrder ||
     a.text !== b.text ||
     a.textColor !== b.textColor ||
     a.textSize !== b.textSize ||
@@ -130,12 +189,8 @@ function nodesEqual(a: SceneNode, b: SceneNode): boolean {
       return false;
     }
   }
-  if (a.gradient !== b.gradient) {
-    if (JSON.stringify(a.gradient) !== JSON.stringify(b.gradient)) return false;
-  }
-  if (a.action !== b.action) {
-    if (JSON.stringify(a.action) !== JSON.stringify(b.action)) return false;
-  }
+  if (!gradientsEqual(a.gradient, b.gradient)) return false;
+  if (!actionsEqual(a.action, b.action)) return false;
   return true;
 }
 

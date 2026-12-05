@@ -176,52 +176,54 @@ function createGfsAliasPlugin() {
 
 async function main() {
   fs.mkdirSync(GAMES_DIR, { recursive: true });
-  const results = [];
+  const sharedPlugin = createGfsAliasPlugin();
 
-  for (const tool of TOOLS) {
-    const res = await esbuild.build({
-      stdin: {
-        contents: tool.entryCode,
-        resolveDir: ROOT,
-        loader: "tsx",
-      },
-      bundle: true,
-      format: "iife",
-      target: ["es2020"],
-      platform: "browser",
-      jsx: "transform",
-      jsxFactory: "window.React.createElement",
-      jsxFragment: "window.React.Fragment",
-      minify: true,
-      write: false,
-      define: {
-        "process.env.NODE_ENV": '"production"',
-      },
-      plugins: [createGfsAliasPlugin()],
-    });
+  const results = await Promise.all(
+    TOOLS.map(async (tool) => {
+      const res = await esbuild.build({
+        stdin: {
+          contents: tool.entryCode,
+          resolveDir: ROOT,
+          loader: "tsx",
+        },
+        bundle: true,
+        format: "iife",
+        target: ["es2020"],
+        platform: "browser",
+        jsx: "transform",
+        jsxFactory: "window.React.createElement",
+        jsxFragment: "window.React.Fragment",
+        minify: true,
+        write: false,
+        define: {
+          "process.env.NODE_ENV": '"production"',
+        },
+        plugins: [sharedPlugin],
+      });
 
-    const js = res.outputFiles[0]?.text ?? "";
-    if (!js) throw new Error(`Empty bundle for tool ${tool.key}`);
-    if (js.length >= 380000) {
-      throw new Error(`Tool ${tool.key} JS length ${js.length} exceeds safe limit 380000 (GFS max 400000)`);
-    }
-    if (tool.html.length >= 55000) {
-      throw new Error(`Tool ${tool.key} HTML length ${tool.html.length} exceeds safe limit 55000`);
-    }
+      const js = res.outputFiles[0]?.text ?? "";
+      if (!js) throw new Error(`Empty bundle for tool ${tool.key}`);
+      if (js.length >= 380000) {
+        throw new Error(`Tool ${tool.key} JS length ${js.length} exceeds safe limit 380000 (GFS max 400000)`);
+      }
+      if (tool.html.length >= 55000) {
+        throw new Error(`Tool ${tool.key} HTML length ${tool.html.length} exceeds safe limit 55000`);
+      }
 
-    const toolDir = path.join(GAMES_DIR, tool.key);
-    fs.mkdirSync(toolDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(toolDir, "tool.json"),
-      JSON.stringify({ key: tool.key, title: tool.title, libs: tool.libs }, null, 2) + "\n",
-      "utf8"
-    );
-    fs.writeFileSync(path.join(toolDir, "tool.html"), tool.html, "utf8");
-    fs.writeFileSync(path.join(toolDir, "tool.js"), js, "utf8");
-    fs.writeFileSync(path.join(toolDir, "tool.css"), tool.css, "utf8");
+      const toolDir = path.join(GAMES_DIR, tool.key);
+      fs.mkdirSync(toolDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(toolDir, "tool.json"),
+        JSON.stringify({ key: tool.key, title: tool.title, libs: tool.libs }, null, 2) + "\n",
+        "utf8"
+      );
+      fs.writeFileSync(path.join(toolDir, "tool.html"), tool.html, "utf8");
+      fs.writeFileSync(path.join(toolDir, "tool.js"), js, "utf8");
+      fs.writeFileSync(path.join(toolDir, "tool.css"), tool.css, "utf8");
 
-    results.push({ key: tool.key, jsChars: js.length, htmlChars: tool.html.length });
-  }
+      return { key: tool.key, jsChars: js.length, htmlChars: tool.html.length };
+    })
+  );
 
   console.table(results);
 }

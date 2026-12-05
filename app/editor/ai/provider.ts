@@ -37,19 +37,54 @@ export interface GuiGenerationProvider {
 // ---- JSON extraction ---------------------------------------------------------
 
 // Models occasionally wrap JSON in prose or code fences despite instructions.
-// Pull the outermost {...} block and parse it.
+// Scan balanced {...} blocks (ignoring braces inside JSON strings) so trailing
+// prose containing "}" does not break extraction.
 export function extractJsonObject(text: string): unknown {
   const withoutFences = text.replace(/```(?:json)?/gi, "").trim();
-  const start = withoutFences.indexOf("{");
-  const end = withoutFences.lastIndexOf("}");
-  if (start < 0 || end <= start) {
-    throw new ProviderError("invalid_json", "Model returned no JSON object.");
+  let foundCandidate = false;
+
+  for (let i = 0; i < withoutFences.length; i++) {
+    if (withoutFences[i] !== "{") continue;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let j = i; j < withoutFences.length; j++) {
+      const ch = withoutFences[j]!;
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === "\\") {
+          escaped = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === "{") {
+        depth += 1;
+      } else if (ch === "}") {
+        depth -= 1;
+        if (depth === 0) {
+          foundCandidate = true;
+          try {
+            return JSON.parse(withoutFences.slice(i, j + 1));
+          } catch {
+            // Keep scanning in case an earlier "{...}" was prose.
+            break;
+          }
+        }
+      }
+    }
   }
-  try {
-    return JSON.parse(withoutFences.slice(start, end + 1));
-  } catch {
-    throw new ProviderError("invalid_json", "Model returned malformed JSON.");
-  }
+
+  throw new ProviderError(
+    "invalid_json",
+    foundCandidate
+      ? "Model returned malformed JSON."
+      : "Model returned no JSON object."
+  );
 }
 
 // ---- GLM (OpenAI-compatible) -------------------------------------------------

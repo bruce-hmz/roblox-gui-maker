@@ -54,6 +54,201 @@ const NAMES: Partial<Record<RobloxClass, string>> = {
 };
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
+const isContainerClass = (cls: RobloxClass) =>
+  cls === "ScreenGui" || cls === "Frame" || cls === "ScrollingFrame";
+const EMPTY_NODES: SceneNode[] = [];
+
+export type SceneIndex = {
+  readonly byId: ReadonlyMap<string, SceneNode>;
+  readonly rootGui: SceneNode | undefined;
+  childrenOf(parentId: string | null): SceneNode[];
+  siblingOrder(id: string): number;
+  canReparent(nodeId: string, parentId: string): boolean;
+  ancestorsOf(nodeId: string): Set<string>;
+  reachableNodes(): SceneNode[];
+};
+
+/**
+ * Single O(N) structural index over a scene tree. Pre-sorts every parent's
+ * child list once by layoutOrder (tie-breaking on array index) so repeated
+ * lookups in Luau export, .rbxmx export, Canvas, and HierarchyTree stay O(1).
+ */
+export function indexScene(scene: SceneNode[]): SceneIndex {
+  const byId = new Map<string, SceneNode>();
+  const arrayIndex = new Map<string, number>();
+  const childrenByParent = new Map<string | null, SceneNode[]>();
+  let rootGui: SceneNode | undefined;
+
+  for (let i = 0; i < scene.length; i++) {
+    const node = scene[i]!;
+    if (!byId.has(node.id)) {
+      byId.set(node.id, node);
+      arrayIndex.set(node.id, i);
+    }
+    const pid = node.parentId ?? null;
+    if (!rootGui && node.cls === "ScreenGui" && pid === null) {
+      rootGui = node;
+    }
+    let list = childrenByParent.get(pid);
+    if (!list) {
+      list = [];
+      childrenByParent.set(pid, list);
+    }
+    list.push(node);
+  }
+
+  const siblingOrderById = new Map<string, number>();
+  for (const list of childrenByParent.values()) {
+    if (list.length > 1) {
+      list.sort((a, b) => {
+        const aIdx = arrayIndex.get(a.id) ?? 0;
+        const bIdx = arrayIndex.get(b.id) ?? 0;
+        const aOrder = a.layoutOrder ?? aIdx;
+        const bOrder = b.layoutOrder ?? bIdx;
+        return aOrder - bOrder || aIdx - bIdx;
+      });
+    }
+    for (let i = 0; i < list.length; i++) {
+      siblingOrderById.set(list[i]!.id, i);
+    }
+  }
+
+  const childrenOf = (parentId: string | null): SceneNode[] =>
+    childrenByParent.get(parentId ?? null) ?? EMPTY_NODES;
+
+  // Lazy Euler tour (tin/tout) so repeated canReparent checks (e.g. every
+  // tree row during drag-and-drop) run in O(1) with zero allocations.
+  let euler: { tin: Map<string, number>; tout: Map<string, number>; cyclic: Set<string> } | null =
+    null;
+  const ensureEuler = () => {
+    if (euler) return euler;
+    const tin = new Map<string, number>();
+    const tout = new Map<string, number>();
+    const cyclic = new Set<string>();
+    let timer = 0;
+    const dfs = (root: SceneNode) => {
+      // Iterative DFS avoids call-stack limits on 10k-deep chains.
+      const stack: Array<{ node: SceneNode; entered: boolean }> = [
+        { node: root, entered: false },
+      ];
+      while (stack.length > 0) {
+        const top = stack.pop()!;
+        const id = top.node.id;
+        if (top.entered) {
+          tout.set(id, timer);
+          continue;
+        }
+        if (tin.has(id)) continue;
+        tin.set(id, ++timer);
+        stack.push({ node: top.node, entered: true });
+        const kids = childrenOf(id);
+        for (let i = kids.length - 1; i >= 0; i--) {
+          if (!tin.has(kids[i]!.id)) {
+            stack.push({ node: kids[i]!, entered: false });
+          }
+        }
+      }
+    };
+    for (const root of childrenOf(null)) dfs(root);
+    // Any node unvisited after root traversal sits inside a detached parent cycle.
+    for (const node of scene) {
+      if (!tin.has(node.id)) cyclic.add(node.id);
+    }
+    euler = { tin, tout, cyclic };
+    return euler;
+  };
+
+  const canReparent = (nodeId: string, parentId: string): boolean => {
+    const moving = byId.get(nodeId);
+    const parent = byId.get(parentId);
+    if (
+      !moving ||
+      !parent ||
+      moving.cls === "ScreenGui" ||
+      moving.id === parent.id ||
+      moving.parentId === parent.id ||
+      !isContainerClass(parent.cls)
+    ) {
+      return false;
+    }
+    const { tin, tout, cyclic } = ensureEuler();
+    if (cyclic.has(parent.id) || cyclic.has(moving.id)) {
+      let cursor: SceneNode | undefined = parent;
+      const seen = new Set<string>();
+      while (cursor) {
+        if (cursor.id === moving.id || seen.has(cursor.id)) return false;
+        seen.add(cursor.id);
+        cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined;
+      }
+      return true;
+    }
+    const mIn = tin.get(moving.id);
+    const mOut = tout.get(moving.id);
+    const pIn = tin.get(parent.id);
+    if (mIn !== undefined && mOut !== undefined && pIn !== undefined) {
+      return !(mIn <= pIn && pIn <= mOut);
+    }
+    return true;
+  };
+
+  const ancestorsOf = (nodeId: string): Set<string> => {
+    const set = new Set<string>();
+    let cursor = byId.get(nodeId);
+    while (cursor && !set.has(cursor.id)) {
+      set.add(cursor.id);
+      cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined;
+    }
+    return set;
+  };
+
+  let cachedReachable: SceneNode[] | null = null;
+  const reachableNodes = (): SceneNode[] => {
+    if (cachedReachable) return cachedReachable;
+    const result: SceneNode[] = [];
+    const seen = new Set<string>();
+    const walk = (node: SceneNode) => {
+      if (seen.has(node.id)) return;
+      seen.add(node.id);
+      result.push(node);
+      for (const child of childrenOf(node.id)) walk(child);
+    };
+    for (const top of childrenOf(null)) walk(top);
+    cachedReachable = result;
+    return result;
+  };
+
+  return {
+    byId,
+    rootGui,
+    childrenOf,
+    siblingOrder: (id: string) => siblingOrderById.get(id) ?? -1,
+    canReparent,
+    ancestorsOf,
+    reachableNodes,
+  };
+}
+
+/**
+ * Normalize gradient stops so Roblox ColorSequence invariants hold:
+ * all `at` values finite and clamped to [0, 1], sorted ascending, with
+ * explicit 0 and 1 endpoints.
+ */
+export function normalizeGradientStops(
+  stops: ReadonlyArray<{ at: number; color: string }>
+): Array<{ at: number; color: string }> {
+  const valid = stops
+    .filter((s) => Number.isFinite(s.at))
+    .map((s) => ({ at: clamp01(s.at), color: s.color }))
+    .sort((a, b) => a.at - b.at);
+  if (valid.length === 0) return [];
+  if (valid[0]!.at > 0) {
+    valid.unshift({ at: 0, color: valid[0]!.color });
+  }
+  if (valid[valid.length - 1]!.at < 1) {
+    valid.push({ at: 1, color: valid[valid.length - 1]!.color });
+  }
+  return valid;
+}
 
 export function createNode(
   cls: RobloxClass,
@@ -85,54 +280,82 @@ export function createNode(
 }
 
 // Deep-clone a node and its descendants with fresh ids, remapping parentId
-// within the subtree so cloned children point to cloned parents. Offset and
-// raise z so the duplicate sits beside and on top of the original.
+// within the subtree so cloned children point to cloned parents. Offset only
+// the duplicated root (so child alignment inside containers stays intact) and
+// shift zindex uniformly above the scene max so internal layering is preserved.
 export function duplicateSubtree(
   scene: SceneNode[],
   id: string
 ): { nodes: SceneNode[]; newId: string } | null {
-  const target = scene.find((n) => n.id === id);
+  const idx = indexScene(scene);
+  const target = idx.byId.get(id);
   if (!target) return null;
 
   const subtree: SceneNode[] = [target];
   const seen = new Set<string>([target.id]);
   const collect = (parentId: string) => {
-    for (const n of scene) {
-      if ((n.parentId ?? null) === parentId && !seen.has(n.id)) {
-        seen.add(n.id);
-        subtree.push(n);
-        collect(n.id);
+    for (const child of idx.childrenOf(parentId)) {
+      if (!seen.has(child.id)) {
+        seen.add(child.id);
+        subtree.push(child);
+        collect(child.id);
       }
     }
   };
   collect(target.id);
 
   const idMap = new Map<string, string>();
-  for (const n of subtree) idMap.set(n.id, crypto.randomUUID());
+  let minSubtreeZ = Infinity;
+  for (const n of subtree) {
+    idMap.set(n.id, crypto.randomUUID());
+    if (n.zindex < minSubtreeZ) minSubtreeZ = n.zindex;
+  }
 
-  const maxZ = scene.reduce((m, n) => Math.max(m, n.zindex), 0);
-  const nodes = subtree.map((n) => ({
-    ...n,
-    pos: { x: clamp01(n.pos.x + 0.03), y: clamp01(n.pos.y + 0.03) },
-    size: { ...n.size },
-    ...(n.posOffset ? { posOffset: { ...n.posOffset } } : {}),
-    ...(n.sizeOffset ? { sizeOffset: { ...n.sizeOffset } } : {}),
-    ...(n.anchor ? { anchor: { ...n.anchor } } : {}),
-    ...(n.minSize ? { minSize: { ...n.minSize } } : {}),
-    ...(n.maxSize ? { maxSize: { ...n.maxSize } } : {}),
-    ...(n.gradient
-      ? { gradient: { stops: n.gradient.stops.map((s) => ({ ...s })), rotation: n.gradient.rotation } }
-      : {}),
-    ...(n.stroke ? { stroke: { ...n.stroke } } : {}),
-    ...(n.action ? { action: { ...n.action } } : {}),
-    id: idMap.get(n.id)!,
-    parentId: n.parentId ? idMap.get(n.parentId) ?? n.parentId : n.parentId,
-    zindex: maxZ + 1,
-    layoutOrder:
-      n.id === target.id
-        ? scene.length
-        : n.layoutOrder,
-  }));
+  let maxZ = 0;
+  for (const n of scene) {
+    if (n.zindex > maxZ) maxZ = n.zindex;
+  }
+  const zShift = maxZ + 1 - minSubtreeZ;
+
+  const nodes = subtree.map((n) => {
+    const isRoot = n.id === target.id;
+    const clonedAction = n.action
+      ? {
+          ...n.action,
+          ...("transition" in n.action && n.action.transition
+            ? { transition: { ...n.action.transition } }
+            : {}),
+        }
+      : undefined;
+    return {
+      ...n,
+      pos: isRoot
+        ? { x: clamp01(n.pos.x + 0.03), y: clamp01(n.pos.y + 0.03) }
+        : { ...n.pos },
+      size: { ...n.size },
+      ...(n.posOffset ? { posOffset: { ...n.posOffset } } : {}),
+      ...(n.sizeOffset ? { sizeOffset: { ...n.sizeOffset } } : {}),
+      ...(n.anchor ? { anchor: { ...n.anchor } } : {}),
+      ...(n.minSize ? { minSize: { ...n.minSize } } : {}),
+      ...(n.maxSize ? { maxSize: { ...n.maxSize } } : {}),
+      ...(n.gradient
+        ? {
+            gradient: {
+              stops: n.gradient.stops.map((s) => ({ ...s })),
+              ...(n.gradient.rotation !== undefined
+                ? { rotation: n.gradient.rotation }
+                : {}),
+            },
+          }
+        : {}),
+      ...(n.stroke ? { stroke: { ...n.stroke } } : {}),
+      ...(clonedAction ? { action: clonedAction } : {}),
+      id: idMap.get(n.id)!,
+      parentId: n.parentId ? idMap.get(n.parentId) ?? n.parentId : n.parentId,
+      zindex: n.zindex + zShift,
+      layoutOrder: isRoot ? scene.length : n.layoutOrder,
+    };
+  });
 
   return { nodes, newId: idMap.get(target.id)! };
 }
@@ -188,14 +411,27 @@ export function previewActionNotice(
 }
 
 export function removeSubtree(scene: SceneNode[], id: string): SceneNode[] {
+  const childrenByParent = new Map<string, string[]>();
+  for (const node of scene) {
+    if (node.parentId) {
+      let list = childrenByParent.get(node.parentId);
+      if (!list) {
+        list = [];
+        childrenByParent.set(node.parentId, list);
+      }
+      list.push(node.id);
+    }
+  }
+
   const doomed = new Set<string>([id]);
-  let foundChild = true;
-  while (foundChild) {
-    foundChild = false;
-    for (const node of scene) {
-      if (node.parentId && doomed.has(node.parentId) && !doomed.has(node.id)) {
-        doomed.add(node.id);
-        foundChild = true;
+  const queue: string[] = [id];
+  for (let head = 0; head < queue.length; head++) {
+    const kids = childrenByParent.get(queue[head]!);
+    if (!kids) continue;
+    for (const childId of kids) {
+      if (!doomed.has(childId)) {
+        doomed.add(childId);
+        queue.push(childId);
       }
     }
   }
@@ -218,14 +454,21 @@ export function orderedChildren(
   scene: SceneNode[],
   parentId: string | null
 ): SceneNode[] {
-  const index = new Map(scene.map((node, position) => [node.id, position]));
-  return scene
-    .filter((node) => (node.parentId ?? null) === parentId)
-    .sort((a, b) => {
-      const aOrder = a.layoutOrder ?? index.get(a.id) ?? 0;
-      const bOrder = b.layoutOrder ?? index.get(b.id) ?? 0;
-      return aOrder - bOrder || (index.get(a.id) ?? 0) - (index.get(b.id) ?? 0);
-    });
+  const targetParent = parentId ?? null;
+  const matched: Array<{ node: SceneNode; index: number }> = [];
+  for (let i = 0; i < scene.length; i++) {
+    const node = scene[i]!;
+    if ((node.parentId ?? null) === targetParent) {
+      matched.push({ node, index: i });
+    }
+  }
+  if (matched.length <= 1) return matched.map((m) => m.node);
+  matched.sort((a, b) => {
+    const aOrder = a.node.layoutOrder ?? a.index;
+    const bOrder = b.node.layoutOrder ?? b.index;
+    return aOrder - bOrder || a.index - b.index;
+  });
+  return matched.map((m) => m.node);
 }
 
 export function reparentNode(
@@ -233,34 +476,15 @@ export function reparentNode(
   nodeId: string,
   parentId: string
 ): SceneNode[] {
-  const moving = scene.find((node) => node.id === nodeId);
-  const parent = scene.find((node) => node.id === parentId);
-  if (
-    !moving ||
-    !parent ||
-    moving.cls === "ScreenGui" ||
-    moving.id === parent.id ||
-    moving.parentId === parent.id ||
-    (parent.cls !== "ScreenGui" && parent.cls !== "Frame" && parent.cls !== "ScrollingFrame")
-  ) {
-    return scene;
-  }
-
-  let ancestor: SceneNode | undefined = parent;
-  const seenAncestors = new Set<string>();
-  while (ancestor) {
-    if (ancestor.id === moving.id) return scene;
-    if (seenAncestors.has(ancestor.id)) return scene;
-    seenAncestors.add(ancestor.id);
-    ancestor = ancestor.parentId
-      ? scene.find((node) => node.id === ancestor?.parentId)
-      : undefined;
-  }
+  const idx = indexScene(scene);
+  if (!idx.canReparent(nodeId, parentId)) return scene;
+  const moving = idx.byId.get(nodeId)!;
+  const parent = idx.byId.get(parentId)!;
 
   const oldParentId = moving.parentId ?? null;
-  const oldSiblings = orderedChildren(scene, oldParentId).filter((node) => node.id !== moving.id);
+  const oldSiblings = idx.childrenOf(oldParentId).filter((node) => node.id !== moving.id);
   const newSiblings = [
-    ...orderedChildren(scene, parent.id).filter((node) => node.id !== moving.id),
+    ...idx.childrenOf(parent.id).filter((node) => node.id !== moving.id),
     moving,
   ];
   const orderById = new Map<string, number>();
@@ -341,6 +565,16 @@ export function shade(hex: string, pct: number): string {
 
 const SLIDE_OFFSET = 0.2; // slide travel distance in scale units
 
+function tweenUdim2(
+  scale: { x: number; y: number },
+  offset?: { x: number; y: number }
+): string {
+  if (offset && (offset.x !== 0 || offset.y !== 0)) {
+    return udim2(scale, offset);
+  }
+  return `UDim2.fromScale(${fmt(scale.x)}, ${fmt(scale.y)})`;
+}
+
 // Body lines for a tweened show/hide of `targetVar`, emitted inside the button's
 // Activated handler. show reveals then tweens to rest; hide tweens away then
 // collapses on Completed (restoring the rest value so the next show is correct).
@@ -353,10 +587,13 @@ function tweenBody(
   const ti = `local ti = TweenInfo.new(${fmt(transition.duration)}, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)`;
   const prop = transition.style === "scale" ? "Size" : "Position";
   const restPt = transition.style === "scale" ? target.size : target.pos;
-  const rest = `UDim2.fromScale(${fmt(restPt.x)}, ${fmt(restPt.y)})`;
+  const restOff = transition.style === "scale" ? target.sizeOffset : target.posOffset;
+  const rest = tweenUdim2(restPt, restOff);
 
   if (transition.style === "scale") {
-    const small = `UDim2.fromScale(${fmt(target.size.x * 0.5)}, ${fmt(target.size.y * 0.5)})`;
+    const smallScale = { x: target.size.x * 0.5, y: target.size.y * 0.5 };
+    const smallOff = restOff ? { x: restOff.x * 0.5, y: restOff.y * 0.5 } : undefined;
+    const small = tweenUdim2(smallScale, smallOff);
     return type === "show"
       ? [
           `${targetVar}.Visible = true`,
@@ -379,7 +616,7 @@ function tweenBody(
   const dir = transition.direction ?? "left";
   const dx = dir === "left" ? -SLIDE_OFFSET : dir === "right" ? SLIDE_OFFSET : 0;
   const dy = dir === "up" ? -SLIDE_OFFSET : dir === "down" ? SLIDE_OFFSET : 0;
-  const off = `UDim2.fromScale(${fmt(target.pos.x + dx)}, ${fmt(target.pos.y + dy)})`;
+  const off = tweenUdim2({ x: target.pos.x + dx, y: target.pos.y + dy }, restOff);
   return type === "show"
     ? [
         `${targetVar}.Visible = true`,
@@ -400,10 +637,14 @@ function tweenBody(
 }
 
 function gradientColorSequence(grad: Gradient): string {
-  const keypoints = grad.stops
+  const stops = normalizeGradientStops(grad.stops);
+  if (stops.length === 0) {
+    return "ColorSequence.new(Color3.fromRGB(255, 255, 255))";
+  }
+  const keypoints = stops
     .map((s) => `ColorSequenceKeypoint.new(${fmt(s.at)}, ${color3(s.color)})`)
     .join(", ");
-  return `ColorSequence.new(${keypoints})`;
+  return `ColorSequence.new({${keypoints}})`;
 }
 
 // Names a node variable must never take: Luau keywords, identifiers that
@@ -461,10 +702,8 @@ export function generateLuau(scene: SceneNode[]): string {
   const out: string[] = ["-- Generated by Roblox GUI Maker"];
   out.push('local player = game:GetService("Players").LocalPlayer');
 
-  const childrenOf = (id: string | null) => orderedChildren(scene, id);
-  const rootGui = scene.find(
-    (n) => n.cls === "ScreenGui" && (n.parentId ?? null) === null
-  );
+  const idx = indexScene(scene);
+  const rootGui = idx.rootGui;
 
   // Variables are named after each instance's Name. A name that clashes with a
   // reserved identifier takes its class word ("Settings" button ->
@@ -472,6 +711,7 @@ export function generateLuau(scene: SceneNode[]): string {
   // "slot2", ...; "day1", "day1_2", ...).
   const varNames = new Map<string, string>();
   const usedNames = new Set<string>();
+  const nextSuffixByBase = new Map<string, number>();
   const isReserved = (v: string) =>
     LUAU_RESERVED.has(v) || REMOTE_VARIABLE.test(v);
   const isTaken = (v: string) => isReserved(v) || usedNames.has(v);
@@ -481,8 +721,19 @@ export function generateLuau(scene: SceneNode[]): string {
       let base = luauIdentifierBase(node.name, node.cls);
       if (isReserved(base)) base += upperCamelWord(NAMES[node.cls] ?? node.cls);
       const sep = /[0-9]$/.test(base) ? "_" : "";
-      v = base;
-      for (let n = 2; isTaken(v); n++) v = `${base}${sep}${n}`;
+      const cachedNext = nextSuffixByBase.get(base);
+      if (cachedNext === undefined && !isTaken(base)) {
+        v = base;
+        nextSuffixByBase.set(base, 2);
+      } else {
+        let n = cachedNext ?? 2;
+        v = `${base}${sep}${n}`;
+        while (isTaken(v)) {
+          n += 1;
+          v = `${base}${sep}${n}`;
+        }
+        nextSuffixByBase.set(base, n + 1);
+      }
       usedNames.add(v);
       varNames.set(node.id, v);
     }
@@ -541,8 +792,7 @@ export function generateLuau(scene: SceneNode[]): string {
       out.push(`${v}.BackgroundTransparency = ${fmt(node.transparency)}`);
     }
     out.push(`${v}.ZIndex = ${node.zindex}`);
-    const siblingOrder = childrenOf(node.parentId ?? null).findIndex((sibling) => sibling.id === node.id);
-    out.push(`${v}.LayoutOrder = ${siblingOrder}`);
+    out.push(`${v}.LayoutOrder = ${idx.siblingOrder(node.id)}`);
 
     if (node.cls === "ImageLabel") {
       if (node.image) out.push(`${v}.Image = ${luauString(node.image)}`);
@@ -585,7 +835,7 @@ export function generateLuau(scene: SceneNode[]): string {
     if (node.layout === "grid") {
       out.push("");
       // Cell size/padding reproduce the editor's grid (see grid-layout.ts).
-      const grid = gridLayoutFor(node, scene);
+      const grid = gridLayoutFor(node, scene, idx.childrenOf(node.id));
       out.push(`local ${v}_grid = Instance.new("UIGridLayout")`);
       // Full precision: rounding the scales could push 3 cells past the row.
       const exact = (u: typeof grid.cellSize) =>
@@ -632,13 +882,13 @@ export function generateLuau(scene: SceneNode[]): string {
 
     out.push(`${v}.Parent = ${parentVar}`);
 
-    for (const child of childrenOf(node.id)) emit(child, v);
+    for (const child of idx.childrenOf(node.id)) emit(child, v);
   };
 
   // Top-level nodes parent to the ScreenGui wrapper ("gui").
-  for (const n of childrenOf(null)) {
+  for (const n of idx.childrenOf(null)) {
     if (n === rootGui) {
-      for (const child of childrenOf(n.id)) emit(child, "gui");
+      for (const child of idx.childrenOf(n.id)) emit(child, "gui");
     } else {
       emit(n, "gui");
     }
@@ -646,7 +896,9 @@ export function generateLuau(scene: SceneNode[]): string {
 
   const emittedScene = scene.filter((node) => emittedNodes.has(node));
   const remoteBindings = collectRemoteEventBindings(emittedScene);
+  const remoteBindingByName = new Map(remoteBindings.map((b) => [b.eventName, b]));
   const teleportPlaceIds = collectTeleportPlaceIds(emittedScene);
+  const teleportPlaceIdSet = new Set(teleportPlaceIds);
   if (remoteBindings.length > 0 || teleportPlaceIds.length > 0) {
     out.push("");
     out.push('local ReplicatedStorage = game:GetService("ReplicatedStorage")');
@@ -663,17 +915,12 @@ export function generateLuau(scene: SceneNode[]): string {
     out.push('local rgm = ReplicatedStorage:WaitForChild("RGM")');
     out.push('local teleportRequest = rgm:WaitForChild("TeleportRequest")');
   }
-  if (
-    emittedScene.some((n) => {
-      const a = n.action;
-      return (a?.type === "show" || a?.type === "hide") && !!a.transition;
-    })
-  ) {
-    out.push('local TweenService = game:GetService("TweenService")');
-  }
 
-  for (const node of scene) {
-    if (node.cls !== "TextButton" || !node.action || !emittedNodes.has(node)) continue;
+  let needsTweenService = false;
+  const actionChunks: string[][] = [];
+
+  for (const node of emittedScene) {
+    if (node.cls !== "TextButton" || !node.action) continue;
     const buttonVar = varNames.get(node.id);
     if (!buttonVar) continue;
 
@@ -681,33 +928,30 @@ export function generateLuau(scene: SceneNode[]): string {
     if (node.action.type === "hideGui") {
       body = ["gui.Enabled = false"];
     } else if (node.action.type === "remoteEvent") {
-      const eventName = node.action.eventName;
-      const binding = remoteBindings.find(
-        (candidate) => candidate.eventName === eventName
-      );
+      const binding = remoteBindingByName.get(node.action.eventName);
       if (binding) {
         body = [`${binding.variable}:FireServer(${luauString(node.action.argument)})`];
       }
     } else if (node.action.type === "teleport") {
       const action = sanitizeTeleportAction(node.action);
-      if (action && teleportPlaceIds.includes(action.placeId)) {
+      if (action && teleportPlaceIdSet.has(action.placeId)) {
         body = [`teleportRequest:FireServer(${luauString(action.placeId)})`];
       }
     } else {
       const action = node.action;
-      const target = scene.find(
-        (candidate) =>
-          candidate.id === action.targetId &&
-          (candidate.cls === "Frame" || candidate.cls === "ScrollingFrame")
-      );
-      const targetVar = target ? varNames.get(target.id) : undefined;
-      if (targetVar) {
+      const target = action.targetId ? idx.byId.get(action.targetId) : undefined;
+      const validTarget =
+        target && (target.cls === "Frame" || target.cls === "ScrollingFrame")
+          ? target
+          : undefined;
+      const targetVar = validTarget ? varNames.get(validTarget.id) : undefined;
+      if (validTarget && targetVar) {
         if (
-          target &&
           (action.type === "show" || action.type === "hide") &&
           action.transition
         ) {
-          body = tweenBody(targetVar, action.type, action.transition, target);
+          needsTweenService = true;
+          body = tweenBody(targetVar, action.type, action.transition, validTarget);
         } else {
           body = [
             action.type === "show"
@@ -720,11 +964,14 @@ export function generateLuau(scene: SceneNode[]): string {
       }
     }
     if (!body) continue;
+    actionChunks.push([`${buttonVar}.Activated:Connect(function()`, ...body.map((l) => `\t${l}`), "end)"]);
+  }
 
-    out.push("");
-    out.push(`${buttonVar}.Activated:Connect(function()`);
-    for (const line of body) out.push(`\t${line}`);
-    out.push("end)");
+  if (needsTweenService) {
+    out.push('local TweenService = game:GetService("TweenService")');
+  }
+  for (const chunk of actionChunks) {
+    out.push("", ...chunk);
   }
 
   return out.join("\n");

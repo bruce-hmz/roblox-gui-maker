@@ -51,7 +51,11 @@ export function resolveThumbnail(image: string): Promise<string | null> {
   const request = fetch(thumbnailRequestUrl(canonical))
     .then((response) => (response.ok ? response.json() : null))
     .then((value) => parseThumbnailResponse(value))
-    .catch(() => null);
+    .catch(() => null)
+    .then((url) => {
+      if (url === null) thumbnailCache.delete(canonical);
+      return url;
+    });
   thumbnailCache.set(canonical, request);
   return request;
 }

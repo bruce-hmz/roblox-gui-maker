@@ -1,9 +1,9 @@
-import type { RobloxClass, SceneNode } from "./catalog";
+import type { RobloxClass, SceneNode, Transition } from "./catalog";
 import { sanitizeResponsiveGeometry } from "./geometry";
 import { gridLayoutFor } from "./grid-layout";
 import { sanitizeRemoteEventAction } from "./remote-events";
 import { sanitizeTeleportAction } from "./teleports";
-import { FONTS } from "./scene";
+import { FONTS, indexScene } from "./scene";
 import { normalizeRobloxAssetId } from "./image-assets";
 
 const PROJECT_FORMAT = "roblox-gui-maker";
@@ -19,6 +19,32 @@ const VALID_CLS: ReadonlySet<RobloxClass> = new Set<RobloxClass>([
   "ImageLabel",
   "ScrollingFrame",
 ]);
+
+const CONTAINER_CLS: ReadonlySet<RobloxClass> = new Set<RobloxClass>([
+  "ScreenGui",
+  "Frame",
+  "ScrollingFrame",
+]);
+const TRANSITION_DIRECTIONS = new Set(["left", "right", "up", "down"]);
+
+function sanitizeTransition(raw: unknown): Transition | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const t = raw as Record<string, unknown>;
+  if (t.style !== "slide" && t.style !== "scale") return undefined;
+  if (!isFiniteNum(t.duration)) return undefined;
+  const duration = Math.max(0.05, Math.min(5, t.duration));
+  const direction =
+    t.style === "slide" &&
+    typeof t.direction === "string" &&
+    TRANSITION_DIRECTIONS.has(t.direction)
+      ? (t.direction as Transition["direction"])
+      : undefined;
+  return {
+    style: t.style,
+    ...(direction ? { direction } : {}),
+    duration,
+  };
+}
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 const isFiniteNum = (value: unknown): value is number =>
@@ -116,13 +142,13 @@ function sanitizeNode(raw: unknown): SceneNode | null {
   if (gradient && Array.isArray(gradient.stops)) {
     const stops = gradient.stops
       .map((s) => s as { at?: unknown; color?: unknown })
-      .filter((s) => typeof s.at === "number" && isHex(s.color as string))
-      .map((s) => ({ at: s.at as number, color: s.color as string }));
+      .filter((s) => isFiniteNum(s.at) && isHex(s.color))
+      .map((s) => ({ at: clamp01(s.at as number), color: s.color as string }))
+      .sort((a, b) => a.at - b.at);
     if (stops.length >= 2) {
-      node.gradient =
-        typeof gradient.rotation === "number"
-          ? { stops, rotation: gradient.rotation }
-          : { stops };
+      node.gradient = isFiniteNum(gradient.rotation)
+        ? { stops, rotation: Math.max(-360, Math.min(360, gradient.rotation)) }
+        : { stops };
     }
   }
   if (source.layout === "list" || source.layout === "grid") {
@@ -144,11 +170,16 @@ function sanitizeNode(raw: unknown): SceneNode | null {
         action.type === "hide" ||
         action.type === "toggle")
     ) {
+      const transition =
+        action.type === "show" || action.type === "hide"
+          ? sanitizeTransition(action.transition)
+          : undefined;
       node.action = {
         type: action.type,
         ...(typeof action.targetId === "string"
           ? { targetId: action.targetId }
           : {}),
+        ...(transition ? { transition } : {}),
       };
     } else if (action?.type === "hideGui") {
       node.action = { type: "hideGui" };
@@ -166,33 +197,59 @@ function sanitizeNode(raw: unknown): SceneNode | null {
 function repairParents(scene: SceneNode[]): void {
   const nodesById = new Map<string, SceneNode>();
   for (const node of scene) {
-    if (!nodesById.has(node.id)) nodesById.set(node.id, node);
+    nodesById.set(node.id, node);
   }
 
   for (const node of scene) {
-    if (node.parentId && !nodesById.has(node.parentId)) node.parentId = null;
-  }
-
-  for (const node of scene) {
-    const chain = new Set<string>([node.id]);
-    let currentId = node.parentId;
-    let guard = scene.length + 1;
-    while (currentId && guard-- > 0) {
-      if (chain.has(currentId)) {
+    if (node.cls === "ScreenGui") {
+      node.parentId = null;
+      continue;
+    }
+    if (node.parentId) {
+      const parent = nodesById.get(node.parentId);
+      if (!parent || !CONTAINER_CLS.has(parent.cls)) {
         node.parentId = null;
+      }
+    }
+  }
+
+  // O(N) cycle breaking: iterate in array order so the earliest node in a
+  // cycle is detached (preserving exact behavior for cycles like a <-> b).
+  const safe = new Set<string>();
+  for (const node of scene) {
+    if (safe.has(node.id)) continue;
+    const path: SceneNode[] = [];
+    const inPath = new Set<string>();
+    let current: SceneNode | undefined = node;
+    while (current && !safe.has(current.id)) {
+      if (inPath.has(current.id)) {
+        // Break at the starting node (earliest in scene order) if it's on the cycle,
+        // otherwise at the node closing the back-edge.
+        if (current.id === node.id) {
+          node.parentId = null;
+        } else {
+          path[path.length - 1]!.parentId = null;
+        }
         break;
       }
-      chain.add(currentId);
-      currentId = nodesById.get(currentId)?.parentId ?? null;
+      inPath.add(current.id);
+      path.push(current);
+      current = current.parentId ? nodesById.get(current.parentId) : undefined;
     }
+    for (const visited of path) safe.add(visited.id);
   }
 }
 
 export function sanitizeScene(raw: unknown): SceneNode[] | null {
   if (!Array.isArray(raw)) return null;
-  const scene = raw
-    .map(sanitizeNode)
-    .filter((node): node is SceneNode => node !== null);
+  const seenIds = new Set<string>();
+  const scene: SceneNode[] = [];
+  for (const entry of raw) {
+    const clean = sanitizeNode(entry);
+    if (!clean || seenIds.has(clean.id)) continue;
+    seenIds.add(clean.id);
+    scene.push(clean);
+  }
   if (scene.length === 0) return null;
   repairParents(scene);
   return scene;
@@ -233,9 +290,15 @@ export function serializeSceneDocument(scene: SceneNode[]): string {
   // Grid containers carry their computed UIGridLayout values so the offline
   // Studio plugin can match the editor without re-implementing the math. The
   // field is derived: parseSceneDocument ignores it.
-  const withGrid = scene.map((node) =>
-    node.layout === "grid" ? { ...node, gridLayout: gridLayoutFor(node, scene) } : node
-  );
+  const hasGrid = scene.some((node) => node.layout === "grid");
+  const idx = hasGrid ? indexScene(scene) : null;
+  const withGrid = idx
+    ? scene.map((node) =>
+        node.layout === "grid"
+          ? { ...node, gridLayout: gridLayoutFor(node, scene, idx.childrenOf(node.id)) }
+          : node
+      )
+    : scene;
   return JSON.stringify(
     { format: PROJECT_FORMAT, version: PROJECT_VERSION, scene: withGrid },
     null,

@@ -73,11 +73,29 @@ function axis(
 
 export function gridLayoutFor(
   container: SceneNode,
-  scene: SceneNode[]
+  scene: SceneNode[],
+  orderedContainerChildren?: readonly SceneNode[]
 ): GridLayoutValues {
-  const kids = scene.filter(
-    (n) => n.parentId === container.id && n.initialVisible !== false
-  );
+  let kids: SceneNode[];
+  if (orderedContainerChildren) {
+    kids = orderedContainerChildren.filter((n) => n.initialVisible !== false);
+  } else {
+    const matched: Array<{ node: SceneNode; index: number }> = [];
+    for (let i = 0; i < scene.length; i++) {
+      const n = scene[i]!;
+      if (n.parentId === container.id && n.initialVisible !== false) {
+        matched.push({ node: n, index: i });
+      }
+    }
+    if (matched.length > 1) {
+      matched.sort((a, b) => {
+        const aOrder = a.node.layoutOrder ?? a.index;
+        const bOrder = b.node.layoutOrder ?? b.index;
+        return aOrder - bOrder || a.index - b.index;
+      });
+    }
+    kids = matched.map((m) => m.node);
+  }
   const first = kids[0];
   const size = first?.size ?? { x: 1, y: 1 };
   const sizeOffset = first?.sizeOffset ?? { x: 0, y: 0 };

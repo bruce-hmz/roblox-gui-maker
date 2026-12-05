@@ -3,6 +3,7 @@
 // Server component (SSR-friendly) so preview content lands in the HTML for SEO.
 
 import type { DeviceKind, SceneNode } from "./catalog";
+import { indexScene } from "./scene";
 
 const ASPECT: Record<DeviceKind, string> = {
   desktop: "aspect-video",
@@ -22,8 +23,7 @@ export function ScenePreview({
   scene: SceneNode[];
   device?: DeviceKind;
 }) {
-  const childrenOf = (id: string | null) =>
-    scene.filter((n) => (n.parentId ?? null) === id);
+  const { childrenOf } = indexScene(scene);
 
   return (
     <div

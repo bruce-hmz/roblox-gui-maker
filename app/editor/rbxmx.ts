@@ -7,7 +7,7 @@ import type { Gradient, NodeAction, SceneNode, Transition } from "./catalog";
 import { gridLayoutFor } from "./grid-layout";
 import { kitScene, type Kit } from "./kits";
 import { collectRemoteEventBindings, luauString } from "./remote-events";
-import { orderedChildren } from "./scene";
+import { indexScene, normalizeGradientStops, type SceneIndex } from "./scene";
 import { sceneDocumentFilename } from "./persistence";
 import { sanitizeTeleportAction, teleportButtons } from "./teleports";
 
@@ -33,8 +33,19 @@ function createReferentCounter(): ReferentCounter {
   };
 }
 
+const INDENT_CACHE: string[] = [""];
+function indentStr(depth: number): string {
+  while (INDENT_CACHE.length <= depth) {
+    INDENT_CACHE.push(INDENT_CACHE[INDENT_CACHE.length - 1]! + "  ");
+  }
+  return INDENT_CACHE[depth]!;
+}
+
 function escapeXml(text: string): string {
   return text
+    // Strip XML 1.0 illegal control characters (keep \t, \n, \r).
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -88,16 +99,9 @@ function vector2Xml(
 // ColorSequence body: "time r g b 0" per keypoint in ascending order, with the
 // 0 and 1 endpoints guaranteed so Roblox accepts the sequence.
 function colorSequenceXml(grad: Gradient): string {
-  const stops = [...grad.stops].sort((a, b) => a.at - b.at);
-  if (stops.length === 0) {
+  const keypoints = normalizeGradientStops(grad.stops);
+  if (keypoints.length === 0) {
     throw new Error("rbxmx export: gradient has no stops");
-  }
-  const keypoints = [...stops];
-  if (keypoints[0].at > 0) {
-    keypoints.unshift({ at: 0, color: keypoints[0].color });
-  }
-  if (keypoints[keypoints.length - 1].at < 1) {
-    keypoints.push({ at: 1, color: keypoints[keypoints.length - 1].color });
   }
   return keypoints
     .map((stop) => {
@@ -131,20 +135,14 @@ function fontFaceXml(font: string | undefined, indent: string): string {
 
 // ---- Scene tree → XML Items -------------------------------------------------
 
-function siblingIndex(scene: SceneNode[], node: SceneNode): number {
-  return orderedChildren(scene, node.parentId ?? null).findIndex(
-    (sibling) => sibling.id === node.id
-  );
-}
-
 function emitGradientItem(
   grad: Gradient,
   lines: string[],
   referentCounter: ReferentCounter,
   depth: number
 ): void {
-  const indent = "  ".repeat(depth);
-  const propIndent = "  ".repeat(depth + 2);
+  const indent = indentStr(depth);
+  const propIndent = indentStr(depth + 2);
   lines.push(`${indent}<Item class="UIGradient" referent="${referentCounter.next()}">`);
   lines.push(`${indent}  <Properties>`);
   lines.push(
@@ -187,6 +185,7 @@ function emitScreenBackground(
 function emitSceneNode(
   node: SceneNode,
   scene: SceneNode[],
+  idx: SceneIndex,
   lines: string[],
   referentCounter: ReferentCounter,
   visited: Set<string>,
@@ -195,8 +194,8 @@ function emitSceneNode(
   if (visited.has(node.id)) return;
   visited.add(node.id);
 
-  const indent = "  ".repeat(depth);
-  const propIndent = "  ".repeat(depth + 2);
+  const indent = indentStr(depth);
+  const propIndent = indentStr(depth + 2);
 
   lines.push(`${indent}<Item class="${node.cls}" referent="${referentCounter.next()}">`);
   lines.push(`${indent}  <Properties>`);
@@ -215,7 +214,7 @@ function emitSceneNode(
   );
   lines.push(`${propIndent}<int name="BorderSizePixel">0</int>`);
   lines.push(`${propIndent}<int name="ZIndex">${node.zindex}</int>`);
-  lines.push(`${propIndent}<int name="LayoutOrder">${siblingIndex(scene, node)}</int>`);
+  lines.push(`${propIndent}<int name="LayoutOrder">${idx.siblingOrder(node.id)}</int>`);
   lines.push(`${propIndent}<bool name="Visible">${node.initialVisible !== false}</bool>`);
 
   if (TEXT_CLASSES.has(node.cls)) {
@@ -240,8 +239,9 @@ function emitSceneNode(
   }
   lines.push(`${indent}  </Properties>`);
 
-  for (const child of orderedChildren(scene, node.id)) {
-    emitSceneNode(child, scene, lines, referentCounter, visited, depth + 1);
+  const nodeChildren = idx.childrenOf(node.id);
+  for (const child of nodeChildren) {
+    emitSceneNode(child, scene, idx, lines, referentCounter, visited, depth + 1);
   }
 
   if (node.cornerRadius > 0) {
@@ -278,7 +278,7 @@ function emitSceneNode(
   }
   if (node.layout === "grid") {
     // Cell size/padding reproduce the editor's grid (see grid-layout.ts).
-    const grid = gridLayoutFor(node, scene);
+    const grid = gridLayoutFor(node, scene, nodeChildren);
     lines.push(`${indent}  <Item class="UIGridLayout" referent="${referentCounter.next()}">`);
     lines.push(`${indent}    <Properties>`);
     lines.push(
@@ -343,14 +343,13 @@ function emitLocalScript(
 
 function emitScreenGuiDocument(
   scene: SceneNode[],
+  idx: SceneIndex,
   lines: string[],
   referentCounter: ReferentCounter,
   options: { screenGuiName?: string; enabled?: boolean; displayOrder?: number },
   localScripts: LocalScriptSpec[]
 ): void {
-  const rootGui = scene.find(
-    (node) => node.cls === "ScreenGui" && !node.parentId
-  );
+  const rootGui = idx.rootGui;
   const guiName = options.screenGuiName ?? rootGui?.name ?? "ScreenGui";
 
   lines.push(`<Item class="ScreenGui" referent="${referentCounter.next()}">`);
@@ -370,14 +369,14 @@ function emitScreenGuiDocument(
       emitScreenBackground(rootGui, lines, referentCounter);
     }
   }
-  for (const child of orderedChildren(scene, null)) {
+  for (const child of idx.childrenOf(null)) {
     if (rootGui && child.id === rootGui.id) {
-      for (const subChild of orderedChildren(scene, rootGui.id)) {
-        emitSceneNode(subChild, scene, lines, referentCounter, visited, 1);
+      for (const subChild of idx.childrenOf(rootGui.id)) {
+        emitSceneNode(subChild, scene, idx, lines, referentCounter, visited, 1);
       }
       continue;
     }
-    emitSceneNode(child, scene, lines, referentCounter, visited, 1);
+    emitSceneNode(child, scene, idx, lines, referentCounter, visited, 1);
   }
   for (const script of localScripts) {
     emitLocalScript(script, lines, referentCounter, 1);
@@ -390,33 +389,62 @@ function emitScreenGuiDocument(
 const LUAU_SLIDE_OFFSET = 0.2;
 const luauNumber = (value: number) => Number(value.toFixed(3)).toString();
 
-// 1-based occurrence of `node` among same-named ordered siblings, so the
-// generated Luau can resolve duplicate sibling names unambiguously.
-function siblingOccurrence(scene: SceneNode[], node: SceneNode): number {
-  let occurrence = 0;
-  for (const sibling of orderedChildren(scene, node.parentId ?? null)) {
-    if (sibling.name === node.name) occurrence += 1;
-    if (sibling.id === node.id) break;
+function tweenUdim2(
+  scale: { x: number; y: number },
+  offset?: { x: number; y: number }
+): string {
+  if (offset && (offset.x !== 0 || offset.y !== 0)) {
+    return `UDim2.new(${luauNumber(scale.x)}, ${luauNumber(offset.x)}, ${luauNumber(scale.y)}, ${luauNumber(offset.y)})`;
   }
-  return Math.max(1, occurrence);
+  return `UDim2.fromScale(${luauNumber(scale.x)}, ${luauNumber(scale.y)})`;
 }
 
-// Luau literal `{{"Name", occurrence}, ...}` describing the child path from the
-// ScreenGui down to `node`.
-function guiPathLuaLiteral(scene: SceneNode[], node: SceneNode): string {
-  const nodesById = new Map(scene.map((sceneNode) => [sceneNode.id, sceneNode]));
-  const chain: SceneNode[] = [];
-  const visited = new Set<string>();
-  let cursor: SceneNode | undefined = node;
-  while (cursor && cursor.cls !== "ScreenGui" && !visited.has(cursor.id)) {
-    visited.add(cursor.id);
-    chain.unshift(cursor);
-    cursor = cursor.parentId ? nodesById.get(cursor.parentId) : undefined;
+// Precompute 1-based occurrence AND cached ancestor path literal fragment for
+// every emitted node in a single O(N) walk, so guiPathLuaLiteral is O(1)
+// instead of re-walking & re-escaping ancestors per button.
+function buildPathMap(idx: SceneIndex): Map<string, string> {
+  const pathById = new Map<string, string>();
+  const rootGui = idx.rootGui;
+  const hasScreenBg = Boolean(rootGui && (rootGui.transparency < 1 || rootGui.gradient));
+
+  const screenGuiCounts = new Map<string, number>();
+  if (hasScreenBg) {
+    screenGuiCounts.set("ScreenBackground", 1);
   }
-  const steps = chain.map(
-    (chainNode) => `{${luauString(chainNode.name)}, ${siblingOccurrence(scene, chainNode)}}`
-  );
-  return `{${steps.join(", ")}}`;
+  const visited = new Set<string>();
+  if (rootGui) visited.add(rootGui.id);
+
+  const walk = (
+    node: SceneNode,
+    siblingCounts: Map<string, number>,
+    parentSteps: string
+  ) => {
+    if (visited.has(node.id)) return;
+    visited.add(node.id);
+    const next = (siblingCounts.get(node.name) ?? 0) + 1;
+    siblingCounts.set(node.name, next);
+    const step = `{${luauString(node.name)}, ${next}}`;
+    const fullSteps = parentSteps ? `${parentSteps}, ${step}` : step;
+    pathById.set(node.id, `{${fullSteps}}`);
+
+    const kids = idx.childrenOf(node.id);
+    if (kids.length === 0) return;
+    const childCounts = new Map<string, number>();
+    for (const child of kids) {
+      walk(child, childCounts, fullSteps);
+    }
+  };
+
+  for (const top of idx.childrenOf(null)) {
+    if (rootGui && top.id === rootGui.id) {
+      for (const subChild of idx.childrenOf(rootGui.id)) {
+        walk(subChild, screenGuiCounts, "");
+      }
+    } else {
+      walk(top, screenGuiCounts, "");
+    }
+  }
+  return pathById;
 }
 
 function tweenBodyLines(
@@ -427,15 +455,19 @@ function tweenBodyLines(
   const info = `TweenInfo.new(${luauNumber(transition.duration)}, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)`;
   const prop = transition.style === "scale" ? "Size" : "Position";
   const restPoint = transition.style === "scale" ? target.size : target.pos;
-  const rest = `UDim2.fromScale(${luauNumber(restPoint.x)}, ${luauNumber(restPoint.y)})`;
+  const restOff = transition.style === "scale" ? target.sizeOffset : target.posOffset;
+  const rest = tweenUdim2(restPoint, restOff);
   let away: string;
   if (transition.style === "scale") {
-    away = `UDim2.fromScale(${luauNumber(target.size.x * 0.5)}, ${luauNumber(target.size.y * 0.5)})`;
+    away = tweenUdim2(
+      { x: target.size.x * 0.5, y: target.size.y * 0.5 },
+      restOff ? { x: restOff.x * 0.5, y: restOff.y * 0.5 } : undefined
+    );
   } else {
     const dir = transition.direction ?? "left";
     const dx = dir === "left" ? -LUAU_SLIDE_OFFSET : dir === "right" ? LUAU_SLIDE_OFFSET : 0;
     const dy = dir === "up" ? -LUAU_SLIDE_OFFSET : dir === "down" ? LUAU_SLIDE_OFFSET : 0;
-    away = `UDim2.fromScale(${luauNumber(target.pos.x + dx)}, ${luauNumber(target.pos.y + dy)})`;
+    away = tweenUdim2({ x: target.pos.x + dx, y: target.pos.y + dy }, restOff);
   }
   return action.type === "show"
     ? [
@@ -457,21 +489,20 @@ function tweenBodyLines(
 }
 
 // Luau source for the LocalScript that wires button actions in the imported
-// model. Returns null when no TextButton declares an action.
-function guiInteractionControllerSource(scene: SceneNode[]): string | null {
-  const buttons = scene.filter(
+// model. Returns null when no reachable TextButton declares an action.
+function guiInteractionControllerSource(idx: SceneIndex): string | null {
+  const reachable = idx.reachableNodes();
+  const reachableIds = new Set(reachable.map((n) => n.id));
+  const buttons = reachable.filter(
     (node): node is SceneNode & { action: NodeAction } =>
       node.cls === "TextButton" && node.action !== undefined
   );
   if (buttons.length === 0) return null;
 
-  const remoteBindings = collectRemoteEventBindings(scene);
-  const teleportList = teleportButtons(scene);
-  const needsTweenService = buttons.some(
-    (button) =>
-      (button.action.type === "show" || button.action.type === "hide") &&
-      button.action.transition !== undefined
-  );
+  const pathById = buildPathMap(idx);
+  const remoteBindings = collectRemoteEventBindings(reachable);
+  const remoteBindingByName = new Map(remoteBindings.map((b) => [b.eventName, b]));
+  const teleportList = teleportButtons(reachable);
 
   const out: string[] = [
     "-- Generated by Roblox GUI Maker (.rbxmx native edition)",
@@ -502,6 +533,68 @@ function guiInteractionControllerSource(scene: SceneNode[]): string | null {
     "end",
   ];
 
+  let needsTweenService = false;
+  const doBlocks: string[][] = [];
+
+  for (const button of buttons) {
+    const action = button.action;
+    let body: string[] | null = null;
+    let target: SceneNode | undefined;
+
+    if (
+      action.type === "show" ||
+      action.type === "hide" ||
+      action.type === "toggle"
+    ) {
+      const candidate = action.targetId ? idx.byId.get(action.targetId) : undefined;
+      target =
+        candidate &&
+        reachableIds.has(candidate.id) &&
+        (candidate.cls === "Frame" || candidate.cls === "ScrollingFrame")
+          ? candidate
+          : undefined;
+      if (!target) continue;
+      if (action.type === "toggle") {
+        body = ["target.Visible = not target.Visible"];
+      } else if (action.transition) {
+        needsTweenService = true;
+        body = tweenBodyLines(action, action.transition, target);
+      } else {
+        body = [
+          action.type === "show" ? "target.Visible = true" : "target.Visible = false",
+        ];
+      }
+    } else if (action.type === "hideGui") {
+      body = ["gui.Enabled = false"];
+    } else if (action.type === "remoteEvent") {
+      const binding = remoteBindingByName.get(action.eventName);
+      body = binding
+        ? [`${binding.variable}:FireServer(${luauString(action.argument)})`]
+        : null;
+    } else {
+      const sanitized = sanitizeTeleportAction(action);
+      body = sanitized
+        ? [`teleportRequest:FireServer(${luauString(sanitized.placeId)})`]
+        : null;
+    }
+    if (!body) continue;
+
+    const block: string[] = [
+      "do",
+      `\tlocal button = resolveNode(${pathById.get(button.id) ?? "{}"})`,
+    ];
+    if (target) {
+      block.push(`\tlocal target = resolveNode(${pathById.get(target.id) ?? "{}"})`);
+    }
+    block.push(`\tif button${target ? " and target" : ""} then`);
+    block.push("\t\tbutton.Activated:Connect(function()");
+    for (const line of body) block.push(`\t\t\t${line}`);
+    block.push("\t\tend)");
+    block.push("\tend");
+    block.push("end");
+    doBlocks.push(block);
+  }
+
   if (needsTweenService) {
     out.push("", 'local TweenService = game:GetService("TweenService")');
   }
@@ -520,60 +613,8 @@ function guiInteractionControllerSource(scene: SceneNode[]): string | null {
     out.push('local rgm = ReplicatedStorage:WaitForChild("RGM")');
     out.push('local teleportRequest = rgm:WaitForChild("TeleportRequest")');
   }
-
-  for (const button of buttons) {
-    const action = button.action;
-    let body: string[] | null = null;
-    let target: SceneNode | undefined;
-
-    if (
-      action.type === "show" ||
-      action.type === "hide" ||
-      action.type === "toggle"
-    ) {
-      target = scene.find(
-        (candidate) =>
-          candidate.id === action.targetId &&
-          (candidate.cls === "Frame" || candidate.cls === "ScrollingFrame")
-      );
-      if (!target) continue;
-      if (action.type === "toggle") {
-        body = ["target.Visible = not target.Visible"];
-      } else if (action.transition) {
-        body = tweenBodyLines(action, action.transition, target);
-      } else {
-        body = [
-          action.type === "show" ? "target.Visible = true" : "target.Visible = false",
-        ];
-      }
-    } else if (action.type === "hideGui") {
-      body = ["gui.Enabled = false"];
-    } else if (action.type === "remoteEvent") {
-      const binding = remoteBindings.find(
-        (candidate) => candidate.eventName === action.eventName
-      );
-      body = binding
-        ? [`${binding.variable}:FireServer(${luauString(action.argument)})`]
-        : null;
-    } else {
-      const sanitized = sanitizeTeleportAction(action);
-      body = sanitized
-        ? [`teleportRequest:FireServer(${luauString(sanitized.placeId)})`]
-        : null;
-    }
-    if (!body) continue;
-
-    out.push("do");
-    out.push(`\tlocal button = resolveNode(${guiPathLuaLiteral(scene, button)})`);
-    if (target) {
-      out.push(`\tlocal target = resolveNode(${guiPathLuaLiteral(scene, target)})`);
-    }
-    out.push(`\tif button${target ? " and target" : ""} then`);
-    out.push("\t\tbutton.Activated:Connect(function()");
-    for (const line of body) out.push(`\t\t\t${line}`);
-    out.push("\t\tend)");
-    out.push("\tend");
-    out.push("end");
+  for (const block of doBlocks) {
+    out.push(...block);
   }
 
   return `${out.join("\n")}\n`;
@@ -708,13 +749,15 @@ export function sceneToRbxmx(
   if (scene.length === 0) {
     throw new Error("sceneToRbxmx: cannot export an empty scene");
   }
-  const interactionSource = guiInteractionControllerSource(scene);
+  const idx = indexScene(scene);
+  const interactionSource = guiInteractionControllerSource(idx);
   const localScripts: LocalScriptSpec[] = interactionSource
     ? [{ name: "GuiInteractionController", source: interactionSource }]
     : [];
   const lines: string[] = [ROBLOX_XML_OPEN];
   emitScreenGuiDocument(
     scene,
+    idx,
     lines,
     createReferentCounter(),
     options ?? {},
@@ -728,28 +771,31 @@ export function sceneToRbxmx(
 // can reference every screen name before any XML is emitted.
 type PreparedKitScreen = {
   scene: SceneNode[];
+  idx: SceneIndex;
   template: string;
   screenName: string;
   label: string;
   enabled: boolean;
 };
 
-export function kitToRbxmx(kit: Kit): string {
+export function kitToRbxmx(
+  kit: Kit,
+  precomputedScenes?: ReadonlyArray<SceneNode[]>
+): string {
   if (kit.screens.length === 0) {
     throw new Error(`kitToRbxmx: kit "${kit.slug}" has no screens`);
   }
 
   const preparedScreens: PreparedKitScreen[] = kit.screens.map(
     (screen, index) => {
-      const screenScene = kitScene(kit, screen.template);
+      const screenScene = precomputedScenes?.[index] ?? kitScene(kit, screen.template);
       if (!screenScene) {
         throw new Error(
           `kitToRbxmx: kit "${kit.slug}" screen template "${screen.template}" with theme "${kit.theme}" could not be resolved`
         );
       }
-      const rootGui = screenScene.find(
-        (node) => node.cls === "ScreenGui" && !node.parentId
-      );
+      const idx = indexScene(screenScene);
+      const rootGui = idx.rootGui;
       if (!rootGui) {
         throw new Error(
           `kitToRbxmx: kit "${kit.slug}" screen "${screen.template}" has no ScreenGui root`
@@ -757,6 +803,7 @@ export function kitToRbxmx(kit: Kit): string {
       }
       return {
         scene: screenScene,
+        idx,
         template: screen.template,
         screenName: `${String(index + 1).padStart(2, "0")}_${rootGui.name}`,
         label: rootGui.name,
@@ -777,7 +824,7 @@ export function kitToRbxmx(kit: Kit): string {
   const referentCounter = createReferentCounter();
   preparedScreens.forEach((screen, index) => {
     const localScripts: LocalScriptSpec[] = [];
-    const interactionSource = guiInteractionControllerSource(screen.scene);
+    const interactionSource = guiInteractionControllerSource(screen.idx);
     if (interactionSource) {
       localScripts.push({
         name: "GuiInteractionController",
@@ -789,6 +836,7 @@ export function kitToRbxmx(kit: Kit): string {
     }
     emitScreenGuiDocument(
       screen.scene,
+      screen.idx,
       lines,
       referentCounter,
       {

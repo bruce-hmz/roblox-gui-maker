@@ -72,7 +72,11 @@ export function luauString(value: string): string {
     .replace(/"/g, '\\"')
     .replace(/\n/g, "\\n")
     .replace(/\r/g, "\\r")
-    .replace(/\t/g, "\\t")}"`;
+    .replace(/\t/g, "\\t")
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, (ch) =>
+      `\\${String(ch.charCodeAt(0)).padStart(3, "0")}`
+    )}"`;
 }
 
 export type RemoteEventBinding = {
@@ -85,21 +89,23 @@ export function collectRemoteEventBindings(
   scene: SceneNode[]
 ): RemoteEventBinding[] {
   const bindings: RemoteEventBinding[] = [];
-  const bindingByName = new Map<string, RemoteEventBinding>();
+  const bindingByName = new Map<string, { binding: RemoteEventBinding; seenArgs: Set<string> }>();
 
   for (const button of remoteEventButtons(scene)) {
-    let binding = bindingByName.get(button.action.eventName);
-    if (!binding) {
-      binding = {
+    let entry = bindingByName.get(button.action.eventName);
+    if (!entry) {
+      const binding: RemoteEventBinding = {
         eventName: button.action.eventName,
         variable: `remote${bindings.length}`,
         arguments: [],
       };
+      entry = { binding, seenArgs: new Set() };
       bindings.push(binding);
-      bindingByName.set(binding.eventName, binding);
+      bindingByName.set(binding.eventName, entry);
     }
-    if (!binding.arguments.includes(button.action.argument)) {
-      binding.arguments.push(button.action.argument);
+    if (!entry.seenArgs.has(button.action.argument)) {
+      entry.seenArgs.add(button.action.argument);
+      entry.binding.arguments.push(button.action.argument);
     }
   }
 

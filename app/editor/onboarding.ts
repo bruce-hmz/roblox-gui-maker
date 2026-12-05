@@ -44,10 +44,30 @@ const SKIP_CLASSES = new Set([
 const TEXT_CLASSES = new Set(["TextLabel", "TextButton", "TextBox"]);
 
 export function pickOnboardingNode(scene: SceneNode[]): SceneNode | null {
+  const byId = new Map<string, SceneNode>();
+  for (const n of scene) {
+    if (!byId.has(n.id)) byId.set(n.id, n);
+  }
+  const isEffectivelyVisible = (node: SceneNode): boolean => {
+    let cursor: SceneNode | undefined = node;
+    const seen = new Set<string>();
+    while (cursor && !seen.has(cursor.id)) {
+      if (cursor.initialVisible === false) return false;
+      seen.add(cursor.id);
+      cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined;
+    }
+    return true;
+  };
+  const hasExtent = (n: SceneNode): boolean => {
+    const hasX = n.size.x > 0 || (n.sizeOffset?.x ?? 0) > 0;
+    const hasY = n.size.y > 0 || (n.sizeOffset?.y ?? 0) > 0;
+    return hasX && hasY;
+  };
+
   const candidates = scene.filter((n) => {
     if (SKIP_CLASSES.has(n.cls)) return false;
-    if (n.initialVisible === false) return false;
-    if (n.size.x <= 0 || n.size.y <= 0) return false;
+    if (!isEffectivelyVisible(n)) return false;
+    if (!hasExtent(n)) return false;
     // A transparent background is normal for text elements (the text itself,
     // drawn with textColor, is the visible surface) — HUD-style scenes set it
     // on every label. For shapes it means the node is genuinely invisible.

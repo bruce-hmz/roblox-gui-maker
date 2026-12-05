@@ -1,10 +1,12 @@
 import type { SceneNode } from "./catalog";
 import { collectRemoteEventBindings, luauString } from "./remote-events";
+import { indexScene } from "./scene";
 import { collectTeleportPlaceIds } from "./teleports";
 
 export function generateServerLuau(scene: SceneNode[]): string | null {
-  const remoteBindings = collectRemoteEventBindings(scene);
-  const teleportPlaceIds = collectTeleportPlaceIds(scene);
+  const reachable = indexScene(scene).reachableNodes();
+  const remoteBindings = collectRemoteEventBindings(reachable);
+  const teleportPlaceIds = collectTeleportPlaceIds(reachable);
   if (remoteBindings.length === 0 && teleportPlaceIds.length === 0) return null;
 
   const out = [

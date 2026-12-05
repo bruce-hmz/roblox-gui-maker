@@ -141,18 +141,23 @@ export function createKitProPackage(kit: Kit): KitProPackage {
     throw new Error(`createKitProPackage: kit "${kit.slug}" has no screens`);
   }
 
-  const files: Record<string, Uint8Array> = {
-    [`${kit.slug}-complete.rbxmx`]: strToU8(kitToRbxmx(kit)),
-  };
-
-  const serverSections: string[] = [];
-  kit.screens.forEach((screen, index) => {
+  const resolvedScenes: SceneNode[][] = kit.screens.map((screen) => {
     const screenScene = kitScene(kit, screen.template);
     if (!screenScene) {
       throw new Error(
         `createKitProPackage: kit "${kit.slug}" screen template "${screen.template}" with theme "${kit.theme}" could not be resolved`
       );
     }
+    return screenScene;
+  });
+
+  const files: Record<string, Uint8Array> = {
+    [`${kit.slug}-complete.rbxmx`]: strToU8(kitToRbxmx(kit, resolvedScenes)),
+  };
+
+  const serverSections: string[] = [];
+  kit.screens.forEach((screen, index) => {
+    const screenScene = resolvedScenes[index]!;
     const ordinal = String(index + 1).padStart(2, "0");
     const fileBase = `${ordinal}-${screen.template}`;
     files[`screens/${fileBase}.rbxmx`] = strToU8(sceneToRbxmx(screenScene));

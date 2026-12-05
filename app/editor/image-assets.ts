@@ -59,7 +59,11 @@ export function resolveThumbnail(image: string): Promise<string | null> {
         ? (value as { imageUrl: string }).imageUrl
         : null
     )
-    .catch(() => null);
+    .catch(() => null)
+    .then((url) => {
+      if (url === null) thumbnailCache.delete(canonical);
+      return url;
+    });
   thumbnailCache.set(canonical, request);
   return request;
 }

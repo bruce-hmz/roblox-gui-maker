@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -17,7 +17,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { RobloxClass, SceneNode } from "./catalog";
-import { orderedChildren, reparentNode } from "./scene";
+import { indexScene, type SceneIndex } from "./scene";
 
 const ICON: Partial<Record<RobloxClass, LucideIcon>> = {
   ScreenGui: Monitor,
@@ -59,7 +59,8 @@ export function HierarchyTree({
     });
   };
 
-  const roots = orderedChildren(scene, null);
+  const sceneIndex = useMemo(() => indexScene(scene), [scene]);
+  const roots = sceneIndex.childrenOf(null);
 
   return (
     <div
@@ -74,6 +75,7 @@ export function HierarchyTree({
           node={node}
           depth={0}
           scene={scene}
+          sceneIndex={sceneIndex}
           selectedId={selectedId}
           collapsed={collapsed}
           draggingId={draggingId}
@@ -94,6 +96,7 @@ export function HierarchyTree({
 type TreeNodeProps = Props & {
   node: SceneNode;
   depth: number;
+  sceneIndex: SceneIndex;
   collapsed: Set<string>;
   draggingId: string | null;
   editingId: string | null;
@@ -106,6 +109,7 @@ function TreeNode({
   node,
   depth,
   scene,
+  sceneIndex,
   selectedId,
   collapsed,
   draggingId,
@@ -118,14 +122,14 @@ function TreeNode({
   onMoveInside,
   onMoveRelative,
 }: TreeNodeProps) {
-  const children = orderedChildren(scene, node.id);
+  const children = sceneIndex.childrenOf(node.id);
   const isCollapsed = collapsed.has(node.id);
   const selected = selectedId === node.id;
   const Icon = ICON[node.cls] ?? Frame;
   const draggable = node.cls !== "ScreenGui";
   const acceptsChildren = node.cls === "ScreenGui" || node.cls === "Frame" || node.cls === "ScrollingFrame";
   const canDropInside =
-    !!draggingId && reparentNode(scene, draggingId, node.id) !== scene;
+    !!draggingId && sceneIndex.canReparent(draggingId, node.id);
 
   const allowRelativeDrop = (event: React.DragEvent) => {
     if (!draggingId || !draggable || draggingId === node.id) return;
@@ -229,6 +233,7 @@ function TreeNode({
           node={child}
           depth={depth + 1}
           scene={scene}
+          sceneIndex={sceneIndex}
           selectedId={selectedId}
           collapsed={collapsed}
           draggingId={draggingId}

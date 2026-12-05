@@ -47,7 +47,10 @@ export const PRODUCT_KEY_BY_PLAN: Record<ProPlanId, string> = {
 };
 
 export function starterUnlockKey(kitSlug: string): string {
-  const clean = kitSlug.toLowerCase().replace(/[^a-z0-9_-]+/g, "-");
+  const clean = kitSlug
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
   return `pro:starter:${clean || KITS[0]!.slug}`;
 }
 

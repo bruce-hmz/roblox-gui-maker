@@ -4,7 +4,7 @@ import { memo, useEffect, useMemo, useState } from "react";
 import type { DeviceKind, SceneNode, Transition } from "./catalog";
 import { canvasGeometryStyle } from "./geometry";
 import { assetIdNumber, resolveThumbnail } from "./image-assets";
-import { orderedChildren, type PreviewVisibility } from "./scene";
+import { indexScene, type PreviewVisibility } from "./scene";
 import { useInteraction, type Corner } from "./useInteraction";
 
 const FRAME_CLASS: Record<DeviceKind, string> = {
@@ -37,6 +37,8 @@ type Props = {
   onPreviewAction: (id: string) => void;
 };
 
+const EMPTY_ANCESTORS: ReadonlySet<string> = new Set();
+
 export const Canvas = memo(function Canvas({
   scene,
   selectedId,
@@ -49,7 +51,12 @@ export const Canvas = memo(function Canvas({
 }: Props) {
   const { startMove, startResize } = useInteraction(onChange);
 
-  const getChild = (parentId: string | null) => orderedChildren(scene, parentId);
+  const sceneIndex = useMemo(() => indexScene(scene), [scene]);
+  const selectedAncestors = useMemo(
+    () => (selectedId ? sceneIndex.ancestorsOf(selectedId) : EMPTY_ANCESTORS),
+    [sceneIndex, selectedId]
+  );
+  const getChild = sceneIndex.childrenOf;
 
   // Map target id -> the first show/hide transition that animates it, so the
   // preview can fade panels in/out instead of popping them instantly.
@@ -103,6 +110,7 @@ export const Canvas = memo(function Canvas({
               containerLayout="none"
               getChild={getChild}
               selectedId={selectedId}
+              selectedAncestors={selectedAncestors}
               onSelect={onSelect}
               startMove={startMove}
               startResize={startResize}
@@ -122,6 +130,7 @@ function NodeView({
   containerLayout,
   getChild,
   selectedId,
+  selectedAncestors,
   onSelect,
   startMove,
   startResize,
@@ -133,6 +142,7 @@ function NodeView({
   containerLayout: "none" | "list" | "grid";
   getChild: (parentId: string | null) => SceneNode[];
   selectedId: string | null;
+  selectedAncestors: ReadonlySet<string>;
   onSelect: (id: string) => void;
   startMove: (e: React.PointerEvent, node: SceneNode) => void;
   startResize: (e: React.PointerEvent, node: SceneNode, corner: Corner) => void;
@@ -158,8 +168,7 @@ function NodeView({
 
   const selected = node.id === selectedId;
   const startsHidden = !previewVisibility && node.initialVisible === false;
-  const selectedInside =
-    selectedId !== null && containsNode(node.id, selectedId, getChild);
+  const selectedInside = selectedAncestors.has(node.id);
   if (startsHidden && !selectedInside) return null;
   const background = node.gradient
     ? `linear-gradient(${(node.gradient.rotation ?? 0) + 90}deg, ${node.gradient.stops
@@ -308,6 +317,7 @@ function NodeView({
               containerLayout={node.layout ?? "none"}
               getChild={getChild}
               selectedId={selectedId}
+              selectedAncestors={selectedAncestors}
               onSelect={onSelect}
               startMove={startMove}
               startResize={startResize}
@@ -359,17 +369,6 @@ function useRobloxThumbnail(image?: string): ThumbnailPreview {
     ...preview,
     markUnavailable: () => setPreview({ state: "unavailable" }),
   };
-}
-
-function containsNode(
-  rootId: string,
-  targetId: string,
-  getChild: (parentId: string | null) => SceneNode[]
-): boolean {
-  if (rootId === targetId) return true;
-  return getChild(rootId).some((child) =>
-    containsNode(child.id, targetId, getChild)
-  );
 }
 
 function ChildrenWrapper({
