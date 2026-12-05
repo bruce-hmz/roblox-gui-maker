@@ -44,6 +44,7 @@ import { createProjectPackage } from "./project-package";
 import { ProUpgradeModal } from "../components/ProUpgradeModal";
 import { AI_HANDOFF_KEY, type AiHandoff } from "../lib/ai-handoff";
 import { copyTextToClipboard, triggerBlobDownload } from "../lib/browser-io";
+import { generateGuiScene } from "../lib/ai-client";
 import { loadClientProStatus, requestEditorRbxmxExport } from "../lib/pro-client";
 import { trackEvent } from "../lib/track";
 import {
@@ -171,14 +172,14 @@ function loadSaved(): Saved | null {
   }
 }
 
-// Strip funnel params (?template / ?example / ?generated) after the scene is
-// in hand so a refresh restores the autosaved scene instead of reloading the
-// entry scene.
+// Strip funnel params (?template / ?example / ?generated / ?prompt) after the
+// scene is in hand so a refresh restores the autosaved scene instead of
+// reloading or re-generating the entry scene.
 function stripFunnelParams() {
   try {
     const currentUrl = new URL(window.location.href);
     let changed = false;
-    for (const param of ["template", "example", "generated", "theme"]) {
+    for (const param of ["template", "example", "generated", "theme", "prompt", "lang"]) {
       if (currentUrl.searchParams.has(param)) {
         currentUrl.searchParams.delete(param);
         changed = true;
@@ -535,6 +536,14 @@ export function Editor({
       return;
     }
 
+    const promptParam = params.get("prompt")?.trim();
+    if (promptParam) {
+      const promptLocale = params.get("lang") === "zh" ? "zh" : "en";
+      stripFunnelParams();
+      void generateAiScene(promptParam, promptLocale, false);
+      return;
+    }
+
     if (params.get("generated") === "1") {
       stripFunnelParams();
       try {
@@ -707,33 +716,22 @@ export function Editor({
       regenerate: true,
     });
     try {
-      const proToken = loadClientProStatus()?.token;
-      const response = await fetch("/api/generate-gui", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(proToken ? { "x-pro-token": proToken } : {}),
-        },
-        body: JSON.stringify({ prompt: trimmed, locale }),
-      });
-      const data = (await response.json().catch(() => null)) as {
-        scene?: unknown;
-        meta?: AiHandoff["meta"];
-        error?: string;
-        upgradeSuggested?: boolean;
-      } | null;
-      if (response.status === 429 || data?.upgradeSuggested) {
-        trackEvent("ai_generate_failure", { reason: "rate_limited" });
-        setAiUpgradeSuggested(true);
-        setAiRegenerateError("Free AI quota reached (3/hr, 5/day).");
-        return;
+      const outcome = await generateGuiScene({ prompt: trimmed, locale });
+      if (!outcome.ok) {
+        if (outcome.rateLimited) {
+          trackEvent("ai_generate_failure", { reason: "rate_limited" });
+          setAiUpgradeSuggested(true);
+          setAiRegenerateError("Free AI quota reached (3/hr, 5/day).");
+          return;
+        }
+        throw new Error(outcome.error || "generate failed");
       }
-      const generated = data?.scene ? sanitizeScene(data.scene) : null;
-      if (!response.ok || !generated || !data?.meta) throw new Error("generate failed");
+      const generated = sanitizeScene(outcome.scene);
+      if (!generated) throw new Error("generate failed");
       trackEvent("ai_generate_success", {
-        screenType: data.meta.screenType,
-        fallbackUsed: data.meta.fallbackUsed === "template",
-        latencyMs: data.meta.latencyMs,
+        screenType: outcome.meta.screenType,
+        fallbackUsed: outcome.meta.fallbackUsed === "template",
+        latencyMs: outcome.meta.latencyMs,
         regenerate: isRegenerate,
       });
       if (data.meta.fallbackUsed === "template") {
@@ -750,7 +748,7 @@ export function Editor({
       history.current = { stack: [cloneScene(generated)], index: 0 };
       const next: AiInfo = {
         prompt: trimmed,
-        screenType: data.meta.screenType,
+        screenType: outcome.meta.screenType,
         locale,
       };
       aiInfoRef.current = next;

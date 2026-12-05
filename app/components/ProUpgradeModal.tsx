@@ -127,7 +127,9 @@ export function ProUpgradeModal({
         setSubmitting(false);
         return;
       }
-      window.location.assign(outcome.checkoutUrl);
+      if (outcome.checkoutUrl) {
+        window.location.assign(outcome.checkoutUrl);
+      }
     } catch (error) {
       trackEvent("pro_checkout_error", {
         plan: selectedPlan,

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Download, Eye, Image as ImageIcon, Layers, Sparkles, Upload } from "lucide-react";
 import { ProUpgradeModal } from "../../components/ProUpgradeModal";
+import { normalizeRobloxAssetId, resolveThumbnail } from "../../editor/image-assets";
 import type { Locale } from "../../i18n";
 import { trackEvent } from "../../lib/track";
 import {
@@ -89,8 +90,8 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
   }
 
   async function handleFetchAssetBackground() {
-    const cleanId = assetIdInput.replace(/[^0-9]/g, "");
-    if (!cleanId) {
+    const canonical = normalizeRobloxAssetId(assetIdInput.replace(/[^0-9]/g, ""));
+    if (!canonical) {
       setAssetError(
         zh ? "请输入有效的数字 Asset ID。" : "Enter a valid numeric Roblox Asset ID."
       );
@@ -99,19 +100,14 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
     setLoadingAsset(true);
     setAssetError(null);
     try {
-      const res = await fetch(`/api/roblox-thumbnail?assetId=${encodeURIComponent(cleanId)}`);
-      const payload = (await res.json().catch(() => null)) as {
-        imageUrl?: string | null;
-        error?: string;
-      } | null;
-      if (!res.ok || !payload?.imageUrl) {
+      const imageUrl = await resolveThumbnail(canonical);
+      if (!imageUrl) {
         setAssetError(
-          payload?.error ??
-            (zh ? "未找到该 Asset ID 缩略图。" : "No thumbnail returned for that Asset ID.")
+          zh ? "未找到该 Asset ID 缩略图。" : "No thumbnail returned for that Asset ID."
         );
         return;
       }
-      setBgImageDataUrl(payload.imageUrl);
+      setBgImageDataUrl(imageUrl);
     } catch {
       setAssetError(zh ? "加载 Roblox 素材失败。" : "Failed to fetch Roblox asset preview.");
     } finally {

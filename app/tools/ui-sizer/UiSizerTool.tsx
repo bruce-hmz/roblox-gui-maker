@@ -5,7 +5,11 @@ import { copyTextToClipboard } from "../../lib/browser-io";
 import Link from "next/link";
 import { Check, Copy, Image as ImageIcon, MonitorSmartphone, Search } from "lucide-react";
 import type { Locale } from "../../i18n";
-import { normalizeRobloxAssetId, assetIdNumber } from "../../editor/image-assets";
+import {
+  assetIdNumber,
+  normalizeRobloxAssetId,
+  resolveThumbnail,
+} from "../../editor/image-assets";
 import {
   VIEWPORT_PRESETS,
   generateResponsiveConstraintLuau,
@@ -77,20 +81,15 @@ export function UiSizerTool({ locale = "en" }: { locale?: Locale }) {
     setLoadingAsset(true);
     setAssetError(null);
     try {
-      const res = await fetch(`/api/roblox-thumbnail?assetId=${encodeURIComponent(id)}`);
-      const payload = (await res.json().catch(() => null)) as {
-        imageUrl?: string | null;
-        error?: string;
-      } | null;
-      if (!res.ok || !payload?.imageUrl) {
+      const imageUrl = await resolveThumbnail(canonical);
+      if (!imageUrl) {
         setAssetError(
-          payload?.error ??
-            (zh ? "未能加载该 Asset ID 缩略图。" : "Could not resolve thumbnail for this Asset ID.")
+          zh ? "未能加载该 Asset ID 缩略图。" : "Could not resolve thumbnail for this Asset ID."
         );
         setResolvedUrl(null);
         return;
       }
-      setResolvedUrl(payload.imageUrl);
+      setResolvedUrl(imageUrl);
       setResolvedCanonical(canonical);
     } catch {
       setAssetError(zh ? "请求 Roblox 接口失败。" : "Failed to query Roblox thumbnail API.");

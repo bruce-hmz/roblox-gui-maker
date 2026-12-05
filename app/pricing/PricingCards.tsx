@@ -37,7 +37,9 @@ export function PricingCards({ locale = "en" }: { locale?: Locale }) {
         setLoadingPlan(null);
         return;
       }
-      window.location.assign(outcome.checkoutUrl);
+      if (outcome.checkoutUrl) {
+        window.location.assign(outcome.checkoutUrl);
+      }
     } catch (error) {
       setCheckoutError(
         error instanceof Error && error.message
