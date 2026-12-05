@@ -19,6 +19,7 @@ import {
 } from "./data";
 import { resolveThumbnail } from "../editor/image-assets";
 import { trackEvent } from "../lib/track";
+import { copyTextToClipboard } from "../lib/browser-io";
 
 const TYPE_LABELS: Record<AvatarItem["type"], { en: string; zh: string }> = {
   hair: { en: "Hair", zh: "发型" },
@@ -67,14 +68,11 @@ function LookCard({ look, zh }: { look: AvatarLook; zh: boolean }) {
   const total = lookTotalRs(look);
 
   async function copyId(item: AvatarItem) {
-    try {
-      await navigator.clipboard.writeText(String(item.id));
-      setCopiedId(item.id);
-      trackEvent("copy_avatar_item", { assetId: item.id, look: look.slug });
-      setTimeout(() => setCopiedId((current) => (current === item.id ? null : current)), 1500);
-    } catch {
-      // Clipboard denied (permissions/no HTTPS): the ID is visible as text anyway.
-    }
+    const ok = await copyTextToClipboard(String(item.id));
+    if (!ok) return;
+    setCopiedId(item.id);
+    trackEvent("copy_avatar_item", { assetId: item.id, look: look.slug });
+    setTimeout(() => setCopiedId((current) => (current === item.id ? null : current)), 1500);
   }
 
   return (

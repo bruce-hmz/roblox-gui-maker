@@ -17,6 +17,8 @@ export type ProUpgradeModalProps = {
   defaultPlan?: ProPlanId;
   returnPath: string;
   locale?: Locale;
+  onContinueFree?: () => void;
+  onContinuePluginFree?: () => void;
 };
 
 export function ProUpgradeModal({
@@ -28,6 +30,8 @@ export function ProUpgradeModal({
   defaultPlan = "pro_all_access",
   returnPath,
   locale = "en",
+  onContinueFree,
+  onContinuePluginFree,
 }: ProUpgradeModalProps) {
   const zh = locale === "zh";
   const [selectedPlan, setSelectedPlan] = useState<ProPlanId>(defaultPlan);
@@ -46,6 +50,25 @@ export function ProUpgradeModal({
       locale,
     });
   }, [open, defaultPlan, kitSlug, returnPath, locale]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !submitting) {
+        trackEvent("pro_modal_close", {
+          selectedPlan,
+          kitSlug:
+            selectedPlan === "starter_rbxmx"
+              ? (kitSlug ?? chosenKitSlug)
+              : kitSlug,
+          returnPath,
+        });
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, submitting, selectedPlan, kitSlug, chosenKitSlug, returnPath, onClose]);
 
   if (!open) return null;
 
@@ -363,6 +386,46 @@ export function ProUpgradeModal({
                   : `Unlock Starter (${PRICING_PLANS.starter_rbxmx.priceDisplay})`}
           </button>
         </div>
+
+        {(onContinueFree || onContinuePluginFree) && (
+          <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-xs">
+            <span className="text-ink-dim">
+              {zh
+                ? "暂不升级？可继续免费导出 Client Luau 或使用离线 Studio 插件："
+                : "Prefer to export free? Copy the Client Luau script or use the Offline Studio Plugin:"}
+            </span>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {onContinueFree && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    dismissModal();
+                    onContinueFree();
+                  }}
+                  className="rounded-md border border-focus/50 bg-panel px-3 py-1.5 font-semibold text-ink transition hover:border-focus hover:bg-raised disabled:opacity-50"
+                >
+                  {zh
+                    ? "继续使用免费 Luau 脚本（复制）"
+                    : "Continue with free Luau script (Copy)"}
+                </button>
+              )}
+              {onContinuePluginFree && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => {
+                    dismissModal();
+                    onContinuePluginFree();
+                  }}
+                  className="rounded-md border border-line bg-panel px-2.5 py-1.5 font-medium text-ink-dim transition hover:border-focus hover:text-ink disabled:opacity-50"
+                >
+                  {zh ? "复制免费插件 JSON" : "Copy Plugin JSON (Free)"}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -14,6 +14,7 @@ import {
 } from "../editor/gamepass-icons";
 import type { Locale } from "../i18n";
 import { triggerKitBundleDownload } from "../lib/pro-client";
+import { triggerBlobDownload } from "../lib/browser-io";
 import { trackEvent } from "../lib/track";
 
 const EMBLEM_OPTIONS: Array<{ value: GamepassEmblem; labelEn: string; labelZh: string }> = [
@@ -129,13 +130,8 @@ export function GamepassIconMaker({ locale = "en" }: { locale?: Locale }) {
     const svgBlob = new Blob([svgMarkup], {
       type: "image/svg+xml;charset=utf-8",
     });
-    const downloadUrl = URL.createObjectURL(svgBlob);
-    const anchor = document.createElement("a");
-    anchor.href = downloadUrl;
-    anchor.download = `${activeSpec.id}-512x512.svg`;
     trackEvent("export_gamepass_icon", { format: "svg", emblem, rim });
-    anchor.click();
-    URL.revokeObjectURL(downloadUrl);
+    triggerBlobDownload(svgBlob, `${activeSpec.id}-512x512.svg`);
   }
 
   async function downloadBadgePng() {
@@ -178,13 +174,8 @@ export function GamepassIconMaker({ locale = "en" }: { locale?: Locale }) {
         badgeImage.src = svgObjectUrl;
       });
 
-      const pngDownloadUrl = URL.createObjectURL(pngBlob);
-      const anchor = document.createElement("a");
-      anchor.href = pngDownloadUrl;
-      anchor.download = `${activeSpec.id}-512x512.png`;
       trackEvent("export_gamepass_icon", { format: "png", emblem, rim });
-      anchor.click();
-      URL.revokeObjectURL(pngDownloadUrl);
+      triggerBlobDownload(pngBlob, `${activeSpec.id}-512x512.png`);
     } catch (error) {
       setExportError(
         error instanceof Error && error.message

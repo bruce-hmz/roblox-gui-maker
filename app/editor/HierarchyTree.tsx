@@ -184,19 +184,25 @@ function TreeNode({
         } ${canDropInside ? "ring-1 ring-inset ring-focus/70" : ""}`}
         style={{ paddingLeft: `${depth * 14 + 4}px` }}
       >
-        <button
-          type="button"
-          onClick={(event) => {
-            event.stopPropagation();
-            if (children.length) onToggle(node.id);
-          }}
-          className="grid h-5 w-5 shrink-0 place-items-center text-ink-mute"
-          aria-label={isCollapsed ? `Expand ${node.name}` : `Collapse ${node.name}`}
-        >
-          {children.length ? (
-            isCollapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />
-          ) : null}
-        </button>
+        {children.length ? (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggle(node.id);
+            }}
+            className="grid h-5 w-5 shrink-0 place-items-center text-ink-mute hover:text-ink"
+            aria-label={isCollapsed ? `Expand ${node.name}` : `Collapse ${node.name}`}
+          >
+            {isCollapsed ? (
+              <ChevronRight className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" />
+            )}
+          </button>
+        ) : (
+          <span className="h-5 w-5 shrink-0" aria-hidden="true" />
+        )}
         <Icon className="h-3.5 w-3.5 shrink-0 text-focus" />
         {editingId === node.id ? (
           <input

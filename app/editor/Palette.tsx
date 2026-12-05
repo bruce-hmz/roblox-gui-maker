@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import {
   Monitor,
   Square,
@@ -46,7 +46,7 @@ type Props = {
   onMoveRelative: (id: string, targetId: string, position: "before" | "after") => void;
 };
 
-export function Palette({
+export const Palette = memo(function Palette({
   onAdd,
   onApply,
   scene,
@@ -134,7 +134,7 @@ export function Palette({
       )}
     </aside>
   );
-}
+});
 
 function Tab({
   active,

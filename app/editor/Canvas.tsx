@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import type { DeviceKind, SceneNode, Transition } from "./catalog";
 import { canvasGeometryStyle } from "./geometry";
 import { assetIdNumber, resolveThumbnail } from "./image-assets";
@@ -37,7 +37,7 @@ type Props = {
   onPreviewAction: (id: string) => void;
 };
 
-export function Canvas({
+export const Canvas = memo(function Canvas({
   scene,
   selectedId,
   device,
@@ -115,7 +115,7 @@ export function Canvas({
       </div>
     </div>
   );
-}
+});
 
 function NodeView({
   node,
@@ -324,31 +324,30 @@ function NodeView({
 
 type ThumbnailPreview = {
   state: "idle" | "loading" | "loaded" | "unavailable";
-  url: string | null;
+  url?: string;
   markUnavailable: () => void;
 };
 
 function useRobloxThumbnail(image?: string): ThumbnailPreview {
   const [preview, setPreview] = useState<
     Pick<ThumbnailPreview, "state" | "url">
-  >({ state: "idle", url: null });
+  >({ state: "idle" });
 
   useEffect(() => {
     let active = true;
     if (!image) {
-      setPreview({ state: "idle", url: null });
+      setPreview({ state: "idle" });
       return () => {
         active = false;
       };
     }
 
-    setPreview({ state: "loading", url: null });
+    setPreview({ state: "loading" });
     void resolveThumbnail(image).then((url) => {
       if (!active) return;
-      setPreview({
-        state: url ? "loaded" : "unavailable",
-        url,
-      });
+      setPreview(
+        url ? { state: "loaded", url } : { state: "unavailable" }
+      );
     });
 
     return () => {
@@ -358,8 +357,7 @@ function useRobloxThumbnail(image?: string): ThumbnailPreview {
 
   return {
     ...preview,
-    markUnavailable: () =>
-      setPreview({ state: "unavailable", url: null }),
+    markUnavailable: () => setPreview({ state: "unavailable" }),
   };
 }
 

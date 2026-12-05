@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import Link from "next/link";
 import { Boxes, Check, Copy, Download } from "lucide-react";
 
@@ -20,7 +20,7 @@ type Props = {
   pluginJsonCopied?: boolean;
 };
 
-export function CodePanel({
+export const CodePanel = memo(function CodePanel({
   clientCode,
   serverCode,
   copied,
@@ -148,14 +148,22 @@ export function CodePanel({
             onClick={() => onCopy(activeOutput)}
             disabled={!isAvailable}
             aria-live="polite"
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-ink-dim hover:text-ink hover:bg-raised disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-dim transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+              copied === activeOutput
+                ? "border border-success/60 bg-success/15 text-success"
+                : "border border-focus/60 bg-raised text-ink hover:border-focus hover:bg-raised-hi"
+            }`}
           >
             {copied === activeOutput ? (
               <Check className="w-3.5 h-3.5 text-success" />
             ) : (
-              <Copy className="w-3.5 h-3.5" />
+              <Copy className="w-3.5 h-3.5 text-focus" />
             )}
-            {copied === activeOutput ? "Copied" : "Copy"}
+            {copied === activeOutput
+              ? "✓ Copied Luau!"
+              : activeOutput === "client"
+                ? "Copy Luau"
+                : "Copy Server Luau"}
           </button>
         </div>
       </div>
@@ -167,18 +175,37 @@ export function CodePanel({
           <span>{exportError}</span>
         </div>
       )}
+      {pluginJsonCopied && (
+        <div
+          role="status"
+          className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-line bg-panel-raised px-4 py-1.5 text-[11px] text-ink-mute"
+        >
+          <span className="font-semibold text-success">
+            ✓ Copied Plugin JSON!
+          </span>
+          <span>
+            Paste into Roblox Studio → Plugins → Import GUI
+          </span>
+          <Link
+            href="/studio-plugin"
+            className="font-medium text-focus hover:underline"
+          >
+            Need the offline Studio plugin? Download free .lua →
+          </Link>
+        </div>
+      )}
       {/* Post-copy next steps: turns the export moment into a content
           touchpoint instead of a dead end (also the editor's only
           keyword-anchored link to the homepage). */}
       {copied !== null && (
-        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-line bg-panel-raised px-4 py-1.5 text-[11px] text-ink-mute">
+        <div
+          role="status"
+          className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-line bg-panel-raised px-4 py-1.5 text-[11px] text-ink-mute"
+        >
           <span className="font-semibold text-success">
-            {copied === "client" ? "Client" : "Server"} code copied —
-          </span>
-          <span>
             {copied === "client"
-              ? "paste into a LocalScript under StarterGui"
-              : "paste into a Script under ServerScriptService"}
+              ? "✓ Copied Luau! Paste into StarterGui → LocalScript"
+              : "✓ Copied Server Luau! Paste into ServerScriptService → Script"}
           </span>
           <Link
             href="/guides/how-to-script-a-roblox-gui"
@@ -239,4 +266,4 @@ export function CodePanel({
       })}
     </footer>
   );
-}
+});

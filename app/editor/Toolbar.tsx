@@ -1,12 +1,13 @@
 "use client";
 
+import { memo } from "react";
 import Link from "next/link";
 import {
   Monitor,
   Tablet,
   Smartphone,
   LayoutTemplate,
-  Download,
+  Copy,
   Check,
   Undo2,
   Redo2,
@@ -47,7 +48,7 @@ type Props = {
   exportingRbxmx?: boolean;
 };
 
-export function Toolbar({
+export const Toolbar = memo(function Toolbar({
   device,
   onDevice,
   onExport,
@@ -207,13 +208,22 @@ export function Toolbar({
           <span className="hidden 2xl:inline">Export JSON</span>
         </button>
         <button
+          type="button"
           onClick={onExport}
-          aria-label={copied ? "Copied" : "Export Luau"}
-          title={copied ? "Copied" : "Export Luau"}
-          className="flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-line bg-panel-raised px-2.5 text-xs font-semibold text-ink transition hover:bg-raised xl:px-3 xl:text-sm"
+          aria-label={copied ? "Copied Luau" : "Copy Luau"}
+          title={
+            copied
+              ? "Copied Luau! Paste into StarterGui → LocalScript"
+              : "Copy free Client Luau script for Roblox Studio"
+          }
+          className={`flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-xs font-semibold transition xl:px-3 xl:text-sm ${
+            copied
+              ? "border-success/60 bg-success/15 text-success"
+              : "border-focus/60 bg-raised text-ink hover:border-focus hover:bg-raised-hi"
+          }`}
         >
-          {copied ? <Check className="w-4 h-4 text-success" /> : <Download className="w-4 h-4" />}
-          <span>{copied ? "Copied" : "Export Luau"}</span>
+          {copied ? <Check className="w-4 h-4 text-success" /> : <Copy className="w-4 h-4 text-focus" />}
+          <span>{copied ? "✓ Copied Luau!" : "Copy Luau"}</span>
         </button>
         {onExportRbxmx && (
           <button
@@ -221,7 +231,7 @@ export function Toolbar({
             onClick={onExportRbxmx}
             disabled={exportingRbxmx}
             aria-label="Export .rbxmx Pro"
-            title="Export native Roblox Studio .rbxmx model"
+            title="Export native Roblox Studio .rbxmx model (Pro)"
             className="flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-primary px-2.5 text-xs font-semibold text-on-primary transition hover:brightness-110 disabled:opacity-50 xl:px-3.5 xl:text-sm"
           >
             <Boxes className="w-4 h-4" />
@@ -239,4 +249,4 @@ export function Toolbar({
       )}
     </header>
   );
-}
+});

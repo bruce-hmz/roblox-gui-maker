@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { SceneNode } from "./catalog";
 
 export type Corner = "nw" | "ne" | "sw" | "se";
@@ -26,14 +26,17 @@ export function useInteraction(onChange: (id: string, patch: Partial<SceneNode>)
     node: SceneNode;
     container: HTMLElement;
   }>(null);
+  const pendingCoords = useRef<{ clientX: number; clientY: number } | null>(null);
+  const rafId = useRef<number | null>(null);
 
-  const handleMove = useCallback((e: PointerEvent) => {
+  const applyMove = useCallback((clientX: number, clientY: number) => {
     const a = drag.current;
     if (!a) return;
     const r = a.container.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return;
     const p = {
-      x: (e.clientX - r.left) / r.width,
-      y: (e.clientY - r.top) / r.height,
+      x: (clientX - r.left) / r.width,
+      y: (clientY - r.top) / r.height,
     };
     const n = a.node;
 
@@ -73,11 +76,43 @@ export function useInteraction(onChange: (id: string, patch: Partial<SceneNode>)
     });
   }, []);
 
+  const handleMove = useCallback((e: PointerEvent) => {
+    if (!drag.current) return;
+    pendingCoords.current = { clientX: e.clientX, clientY: e.clientY };
+    if (rafId.current !== null) return;
+    rafId.current = window.requestAnimationFrame(() => {
+      rafId.current = null;
+      const coords = pendingCoords.current;
+      pendingCoords.current = null;
+      if (coords) applyMove(coords.clientX, coords.clientY);
+    });
+  }, [applyMove]);
+
   const handleUp = useCallback(() => {
+    if (rafId.current !== null) {
+      window.cancelAnimationFrame(rafId.current);
+      rafId.current = null;
+    }
+    const coords = pendingCoords.current;
+    pendingCoords.current = null;
+    if (coords) applyMove(coords.clientX, coords.clientY);
     drag.current = null;
     window.removeEventListener("pointermove", handleMove);
     window.removeEventListener("pointerup", handleUp);
-  }, [handleMove]);
+  }, [applyMove, handleMove]);
+
+  useEffect(() => {
+    return () => {
+      if (rafId.current !== null) {
+        window.cancelAnimationFrame(rafId.current);
+        rafId.current = null;
+      }
+      pendingCoords.current = null;
+      drag.current = null;
+      window.removeEventListener("pointermove", handleMove);
+      window.removeEventListener("pointerup", handleUp);
+    };
+  }, [handleMove, handleUp]);
 
   const begin = useCallback(
     (
@@ -96,6 +131,7 @@ export function useInteraction(onChange: (id: string, patch: Partial<SceneNode>)
       const container = nodeEl?.parentElement ?? null;
       if (!container) return;
       const r = container.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) return;
       drag.current = {
         id,
         mode,
@@ -112,9 +148,15 @@ export function useInteraction(onChange: (id: string, patch: Partial<SceneNode>)
   );
 
   return {
-    startMove: (e: React.PointerEvent, node: SceneNode) =>
-      begin(e, node.id, "move", undefined, node),
-    startResize: (e: React.PointerEvent, node: SceneNode, corner: Corner) =>
-      begin(e, node.id, "resize", corner, node),
+    startMove: useCallback(
+      (e: React.PointerEvent, node: SceneNode) =>
+        begin(e, node.id, "move", undefined, node),
+      [begin]
+    ),
+    startResize: useCallback(
+      (e: React.PointerEvent, node: SceneNode, corner: Corner) =>
+        begin(e, node.id, "resize", corner, node),
+      [begin]
+    ),
   };
 }

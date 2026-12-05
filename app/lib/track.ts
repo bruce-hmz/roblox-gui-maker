@@ -93,12 +93,30 @@ export function resetPvuvQueueForTests(): void {
   stopPvuvPolling();
 }
 
+type PosthogCaptureOptions = {
+  send_instantly: boolean;
+  transport: "sendBeacon";
+};
+
+const POSTHOG_CAPTURE_OPTIONS: PosthogCaptureOptions = {
+  send_instantly: true,
+  transport: "sendBeacon",
+};
+
 export function trackEvent(name: string, params?: TrackParams): void {
   if (typeof window === "undefined") return;
   const win = window as unknown as {
     gtag?: Gtag;
     pvuv?: PvuvFn;
-    posthog?: { capture?: (event: string, props?: CleanTrackParams) => void };
+    __phCapture?: (event: string, props?: CleanTrackParams) => void;
+    __phLoadScript?: () => void;
+    posthog?: {
+      capture?: (
+        event: string,
+        props?: CleanTrackParams,
+        options?: PosthogCaptureOptions
+      ) => void;
+    };
   };
   try {
     win.gtag?.("event", name, params);
@@ -107,8 +125,11 @@ export function trackEvent(name: string, params?: TrackParams): void {
   }
   const cleanParams = stripUndefinedParams(params);
   try {
-    if (typeof win.posthog?.capture === "function") {
-      win.posthog.capture(name, cleanParams);
+    if (typeof win.__phCapture === "function") {
+      win.__phCapture(name, cleanParams);
+    } else if (typeof win.posthog?.capture === "function") {
+      win.__phLoadScript?.();
+      win.posthog.capture(name, cleanParams, POSTHOG_CAPTURE_OPTIONS);
     }
   } catch {
     /* analytics must not interrupt user flows */

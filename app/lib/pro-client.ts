@@ -3,6 +3,7 @@
 
 import type { SceneNode } from "../editor/catalog";
 import type { ProPlanId } from "./pro-access";
+import { triggerBlobDownload } from "./browser-io";
 
 export const PRO_TOKEN_STORAGE_KEY = "rgm:pro-pass:v1";
 
@@ -153,11 +154,6 @@ export async function triggerKitBundleDownload(
   const filenameMatch = /filename="([^"]+)"/.exec(disposition);
   const filename = filenameMatch?.[1] ?? `${target}-pro.zip`;
   const blob = await response.blob();
-  const downloadUrl = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = downloadUrl;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(downloadUrl);
+  triggerBlobDownload(blob, filename);
   return { ok: true };
 }
