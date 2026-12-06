@@ -31,6 +31,7 @@ function stripUndefinedParams(
 type QueuedPvuvEvent = {
   name: string;
   params: CleanTrackParams | undefined;
+  phForwarded: boolean;
 };
 
 const MAX_PVUV_QUEUE = 20;
@@ -50,10 +51,22 @@ function stopPvuvPolling(): void {
 }
 
 function sendPvuvEvent(pvuv: PvuvFn, item: QueuedPvuvEvent): void {
+  const win =
+    typeof window !== "undefined"
+      ? (window as unknown as { __phForwarded?: boolean })
+      : undefined;
+  const prev = win?.__phForwarded;
+  if (win && item.phForwarded) {
+    win.__phForwarded = true;
+  }
   try {
     pvuv("event", item.name, item.params);
   } catch {
     /* analytics must not interrupt user flows */
+  } finally {
+    if (win && item.phForwarded) {
+      win.__phForwarded = prev;
+    }
   }
 }
 
@@ -124,24 +137,27 @@ export function trackEvent(name: string, params?: TrackParams): void {
     /* analytics must not interrupt user flows */
   }
   const cleanParams = stripUndefinedParams(params);
+  let phForwarded = false;
   try {
     if (typeof win.__phCapture === "function") {
       win.__phCapture(name, cleanParams);
+      phForwarded = true;
     } else if (typeof win.posthog?.capture === "function") {
       win.__phLoadScript?.();
       win.posthog.capture(name, cleanParams, POSTHOG_CAPTURE_OPTIONS);
+      phForwarded = true;
     }
   } catch {
     /* analytics must not interrupt user flows */
   }
   if (typeof win.pvuv === "function") {
     flushPvuvQueue(win.pvuv);
-    sendPvuvEvent(win.pvuv, { name, params: cleanParams });
+    sendPvuvEvent(win.pvuv, { name, params: cleanParams, phForwarded });
     return;
   }
   if (pvuvQueue.length >= MAX_PVUV_QUEUE) {
     pvuvQueue.shift();
   }
-  pvuvQueue.push({ name, params: cleanParams });
+  pvuvQueue.push({ name, params: cleanParams, phForwarded });
   schedulePvuvFlush();
 }

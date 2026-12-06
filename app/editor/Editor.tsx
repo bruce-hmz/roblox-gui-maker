@@ -55,6 +55,7 @@ import {
 import { AI_HANDOFF_KEY, type AiHandoff } from "../lib/ai-handoff";
 import { copyTextToClipboard, triggerBlobDownload } from "../lib/browser-io";
 import { generateGuiScene } from "../lib/ai-client";
+import { PROMPT_SUBMITTED_KEY } from "../lib/posthog-bootstrap";
 import { loadClientProStatus, requestEditorRbxmxExport } from "../lib/pro-client";
 import { trackEvent } from "../lib/track";
 import {
@@ -614,8 +615,39 @@ export function Editor({
     const promptParam = params.get("prompt")?.trim();
     if (promptParam) {
       const promptLocale = params.get("lang") === "zh" ? "zh" : "en";
+      let alreadySubmitted = false;
+      try {
+        const rawSubmitted = window.sessionStorage.getItem(PROMPT_SUBMITTED_KEY);
+        if (rawSubmitted) {
+          window.sessionStorage.removeItem(PROMPT_SUBMITTED_KEY);
+          const parsed = JSON.parse(rawSubmitted) as {
+            prompt?: string;
+            ts?: number;
+          } | null;
+          if (
+            parsed &&
+            parsed.prompt === promptParam &&
+            typeof parsed.ts === "number" &&
+            Date.now() - parsed.ts < 60_000
+          ) {
+            alreadySubmitted = true;
+          }
+        }
+        const drained = (
+          window as unknown as { __phDrainedEvents?: Record<string, boolean> }
+        ).__phDrainedEvents;
+        if (drained?.ai_prompt_submit) {
+          alreadySubmitted = true;
+        }
+      } catch {
+        // ignore storage errors
+      }
       stripFunnelParams();
-      void generateAiScene(promptParam, promptLocale, false);
+      void generateAiScene(promptParam, promptLocale, {
+        isRegenerate: false,
+        emitSubmit: !alreadySubmitted,
+        submitRegenerate: false,
+      });
       return;
     }
 
@@ -778,18 +810,32 @@ export function Editor({
   async function generateAiScene(
     promptText: string,
     locale: "en" | "zh" = "en",
-    isRegenerate = false
+    options:
+      | boolean
+      | {
+          isRegenerate?: boolean;
+          emitSubmit?: boolean;
+          submitRegenerate?: boolean;
+        } = false
   ) {
+    const isRegenerate =
+      typeof options === "boolean" ? options : Boolean(options.isRegenerate);
+    const emitSubmit =
+      typeof options === "boolean" ? true : options.emitSubmit !== false;
+    const submitRegenerate =
+      typeof options === "boolean" ? true : options.submitRegenerate !== false;
     const trimmed = promptText.trim();
     if (!trimmed || aiRegenerating) return;
     setAiRegenerating(true);
     setAiRegenerateError(null);
     setAiUpgradeSuggested(false);
-    trackEvent("ai_prompt_submit", {
-      promptLength: trimmed.length,
-      locale,
-      regenerate: true,
-    });
+    if (emitSubmit) {
+      trackEvent("ai_prompt_submit", {
+        promptLength: trimmed.length,
+        locale,
+        regenerate: submitRegenerate,
+      });
+    }
     try {
       const outcome = await generateGuiScene({ prompt: trimmed, locale });
       if (!outcome.ok) {
@@ -803,13 +849,14 @@ export function Editor({
       }
       const generated = sanitizeScene(outcome.scene);
       if (!generated) throw new Error("generate failed");
+      const fallbackUsed = outcome.meta.fallbackUsed === "template";
       trackEvent("ai_generate_success", {
         screenType: outcome.meta.screenType,
-        fallbackUsed: outcome.meta.fallbackUsed === "template",
+        fallbackUsed,
         latencyMs: outcome.meta.latencyMs,
         regenerate: isRegenerate,
       });
-      if (outcome.meta.fallbackUsed === "template") {
+      if (fallbackUsed) {
         trackEvent("ai_generate_fallback", {
           screenType: outcome.meta.screenType,
           regenerate: isRegenerate,
@@ -829,6 +876,15 @@ export function Editor({
       aiInfoRef.current = next;
       setAiInfo(next);
       setAiPromptOpen(false);
+      if (!isRegenerate) {
+        const showOnboarding = !onboardingSeen();
+        if (showOnboarding) markOnboardingSeen();
+        setAiOnboarding(showOnboarding);
+        trackEvent("ai_scene_loaded", {
+          screenType: outcome.meta.screenType,
+          fallbackUsed,
+        });
+      }
       force();
     } catch {
       trackEvent("ai_generate_failure", { reason: isRegenerate ? "regenerate" : "inline_prompt" });

@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  buildGfsPvuvWrapperScript,
   buildPosthogBootstrapScript,
   POSTHOG_PENDING_KEY,
 } from "./posthog-bootstrap";
+import { trackEvent } from "./track";
 
 type FakeElement = {
   tagName: string;
@@ -14,10 +16,14 @@ type FakeElement = {
 };
 
 function createHarness(options: {
+  protocol?: string;
   hostname?: string;
   readyState?: DocumentReadyState;
   storedPending?: string | null;
   withIdleCallback?: boolean;
+  withGfsPvuvWrapper?: boolean;
+  capturePageview?: true | "history_change";
+  includeUiHost?: boolean;
 }) {
   const insertedScripts: FakeElement[] = [];
   const storage = new Map<string, string>();
@@ -87,6 +93,7 @@ function createHarness(options: {
   }
 
   const fakeLocation = {
+    protocol: options.protocol ?? "https:",
     hostname: options.hostname ?? "robloxguimaker.app",
   };
 
@@ -95,7 +102,10 @@ function createHarness(options: {
     return 1;
   });
 
-  const script = buildPosthogBootstrapScript("phc_test_key");
+  const script = buildPosthogBootstrapScript("phc_test_key", {
+    capturePageview: options.capturePageview,
+    includeUiHost: options.includeUiHost,
+  });
   const runner = new Function(
     "window",
     "document",
@@ -111,6 +121,11 @@ function createHarness(options: {
     fakeSessionStorage,
     fakeSetTimeout
   );
+
+  if (options.withGfsPvuvWrapper) {
+    const pvuvRunner = new Function("window", buildGfsPvuvWrapperScript());
+    pvuvRunner(fakeWindow);
+  }
 
   return {
     window: fakeWindow,
@@ -130,15 +145,25 @@ afterEach(() => {
 });
 
 describe("buildPosthogBootstrapScript", () => {
-  it("skips localhost, 127.0.0.1, and *.workers.dev hostnames", () => {
-    for (const hostname of [
-      "localhost",
-      "127.0.0.1",
-      "roblox-gui-maker.foo.workers.dev",
-    ]) {
-      const h = createHarness({ hostname });
+  it("skips localhost, 127.0.0.1, *.workers.dev, about:srcdoc, and non-production hostnames", () => {
+    const blocked: Array<{ protocol?: string; hostname: string }> = [
+      { hostname: "localhost" },
+      { hostname: "127.0.0.1" },
+      { hostname: "roblox-gui-maker.foo.workers.dev" },
+      { protocol: "about:", hostname: "" },
+      { protocol: "file:", hostname: "" },
+      { hostname: "preview.example.com" },
+      { hostname: "evil-robloxguimaker.app" },
+    ];
+    for (const target of blocked) {
+      const h = createHarness(target);
       expect(h.window.posthog).toBeUndefined();
       expect(h.insertedScripts).toHaveLength(0);
+    }
+
+    for (const hostname of ["robloxguimaker.app", "www.robloxguimaker.app"]) {
+      const h = createHarness({ hostname });
+      expect(h.window.posthog).toBeDefined();
     }
   });
 
@@ -240,5 +265,75 @@ describe("buildPosthogBootstrapScript", () => {
     expect(
       ph.some((entry) => Array.isArray(entry) && entry[1] === "stale_event")
     ).toBe(false);
+    expect(
+      (h.window.__phDrainedEvents as Record<string, boolean>)?.ai_prompt_submit
+    ).toBe(true);
+  });
+
+  it("coordinates window.__phCapture and the GFS window.pvuv wrapper without double-reporting while preserving PVUV ALLOW filtering", () => {
+    const h = createHarness({
+      readyState: "loading",
+      withGfsPvuvWrapper: true,
+      capturePageview: true,
+      includeUiHost: false,
+    });
+    const rawPvuv = vi.fn();
+    h.window.pvuv = rawPvuv;
+    vi.stubGlobal("window", h.window);
+
+    try {
+      // 1. React trackEvent for an ALLOW-listed event: PostHog once, PVUV once.
+      trackEvent("ai_generate_success", {
+        screenType: "shop",
+        fallbackUsed: true,
+      });
+
+      // 2. React trackEvent for a non-ALLOW event: PostHog once, PVUV filtered out.
+      trackEvent("ai_scene_loaded", {
+        screenType: "shop",
+        fallbackUsed: true,
+      });
+
+      // 3. Static page calling window.pvuv directly (like theme/script.js): PostHog once, PVUV once.
+      const wrappedPvuv = h.window.pvuv as (
+        cmd: string,
+        name: string,
+        props?: Record<string, unknown>
+      ) => void;
+      wrappedPvuv("event", "ai_prompt_submit", {
+        promptLength: 28,
+        locale: "en",
+      });
+
+      // 4. Legacy caller calling __phCapture then pvuv without __phForwarded: still PostHog once!
+      const phCapture = h.window.__phCapture as (
+        name: string,
+        props?: Record<string, unknown>
+      ) => void;
+      phCapture("export_code", { method: "copy", output: "client" });
+      wrappedPvuv("event", "export_code", { method: "copy", output: "client" });
+
+      const ph = h.window.posthog as unknown[][];
+      const capturedNames = ph
+        .filter((entry) => Array.isArray(entry) && entry[0] === "capture")
+        .map((entry) => entry[1]);
+
+      expect(capturedNames).toEqual([
+        "ai_generate_success",
+        "ai_scene_loaded",
+        "ai_prompt_submit",
+        "export_code",
+      ]);
+
+      // PVUV received only ALLOW-listed events (ai_scene_loaded filtered out).
+      expect(rawPvuv).toHaveBeenCalledTimes(3);
+      expect(rawPvuv.mock.calls.map((c) => c[1])).toEqual([
+        "ai_generate_success",
+        "ai_prompt_submit",
+        "export_code",
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

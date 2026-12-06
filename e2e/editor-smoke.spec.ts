@@ -173,6 +173,8 @@ test("@smoke editor copy Luau, Plugin JSON, Pro modal free fallback, and in-edit
     });
   });
   await page.route("**/googletagmanager.com/**", (route) => route.abort());
+  // GeFeiSites-hosted /_a/* media assets exist on robloxguimaker.app CDN, not in local next start.
+  await page.route("**/_a/**", (route) => route.fulfill({ status: 204, body: "" }));
   await page.route("**/api/pro/export-rbxmx", (route) =>
     route.fulfill({
       status: 401,
