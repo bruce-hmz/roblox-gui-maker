@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Menu } from "lucide-react";
 import type { Locale } from "../i18n";
+import { getSiteLogoSrc } from "../lib/site-assets";
 
 type NavItem = {
   en: string;
@@ -38,7 +39,7 @@ export function SiteNav({ locale = "en" }: { locale?: Locale }) {
       <Link href={zh ? "/zh" : "/"} className="flex items-center gap-2">
         <span className="grid place-items-center w-9 h-9 rounded-lg bg-white shrink-0 overflow-hidden">
           <img
-            src="/logo.png"
+            src={getSiteLogoSrc()}
             alt="Roblox GUI Maker"
             width={36}
             height={36}

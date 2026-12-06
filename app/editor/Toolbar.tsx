@@ -21,6 +21,7 @@ import {
   Radio,
 } from "lucide-react";
 import type { DeviceKind } from "./catalog";
+import { getSiteLogoSrc } from "../lib/site-assets";
 
 const DEVICES: { id: DeviceKind; label: string; icon: typeof Monitor }[] = [
   { id: "desktop", label: "Desktop", icon: Monitor },
@@ -81,7 +82,7 @@ export const Toolbar = memo(function Toolbar({
         <Link href="/" className="flex items-center gap-2 hover:opacity-90 transition-opacity">
           <span className="grid place-items-center w-9 h-9 rounded-lg bg-white shrink-0 overflow-hidden">
             <img
-              src="/logo.png"
+              src={getSiteLogoSrc()}
               alt="Roblox GUI Maker"
               width={36}
               height={36}

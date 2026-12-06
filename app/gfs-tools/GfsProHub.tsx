@@ -149,7 +149,7 @@ export function GfsProHub({ mode, kitSlug, locale = "en" }: GfsProHubProps) {
             </button>
           )}
           <a
-            href={zh ? "/zh/editor" : "/editor"}
+            href="/editor"
             className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 font-semibold text-focus hover:border-focus transition"
           >
             {zh ? "前往编辑器 →" : "Open Editor →"}

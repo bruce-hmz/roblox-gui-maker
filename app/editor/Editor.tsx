@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import { Toolbar } from "./Toolbar";
+import { getSiteLogoSrc } from "../lib/site-assets";
 import { Palette } from "./Palette";
 import { Canvas } from "./Canvas";
 import { PropertiesPanel } from "./PropertiesPanel";
@@ -1324,7 +1325,7 @@ export function Editor({
           <Link href="/" className="flex items-center gap-2">
             <span className="grid h-8 w-8 place-items-center overflow-hidden rounded-lg bg-white">
               <img
-                src="/logo.png"
+                src={getSiteLogoSrc()}
                 alt="Roblox GUI Maker"
                 width={32}
                 height={32}

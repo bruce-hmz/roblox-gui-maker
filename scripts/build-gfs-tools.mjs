@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const DEFAULT_SITE_DIR = path.resolve(ROOT, "../my-sites-src/sites/robloxguimaker.app");
+export const GFS_LOGO_SRC = "/_a/rgm-logo.8085f51b7d.png";
 
 const REACT_LIBS = [
   "https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js",
@@ -224,11 +225,23 @@ export function assertGfsBundleSafety(toolKey, js, html = "") {
   if (srcNullMatches.length > 0) {
     throw new Error(`Tool ${toolKey} contains forbidden "src:null" (${srcNullMatches.length}x)`);
   }
+  if (js.includes('"/logo.png"') || js.includes("'/logo.png'")) {
+    throw new Error(
+      `Tool ${toolKey} references Next.js-only "/logo.png"; GFS bundles must use "${GFS_LOGO_SRC}"`
+    );
+  }
+  if (js.includes('"/zh/editor"') || js.includes("'/zh/editor'")) {
+    throw new Error(`Tool ${toolKey} references nonexistent route "/zh/editor"; use "/editor"`);
+  }
 }
 
 export async function buildGfsTools({ siteDir = DEFAULT_SITE_DIR, write = true } = {}) {
   const gamesDir = path.join(siteDir, "games");
   if (write) {
+    const logoAssetPath = path.join(siteDir, "assets", GFS_LOGO_SRC.slice("/_a/".length));
+    if (!fs.existsSync(logoAssetPath)) {
+      throw new Error(`Expected GFS logo asset not found at ${logoAssetPath}`);
+    }
     fs.mkdirSync(gamesDir, { recursive: true });
   }
   const sharedPlugin = createGfsAliasPlugin();
@@ -259,6 +272,7 @@ export async function buildGfsTools({ siteDir = DEFAULT_SITE_DIR, write = true }
         write: false,
         define: {
           "process.env.NODE_ENV": '"production"',
+          "process.env.NEXT_PUBLIC_SITE_LOGO_SRC": JSON.stringify(GFS_LOGO_SRC),
         },
         plugins: [sharedPlugin],
       });

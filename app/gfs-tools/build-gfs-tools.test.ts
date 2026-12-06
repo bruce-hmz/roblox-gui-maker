@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildGfsTools, TOOLS } from "../../scripts/build-gfs-tools.mjs";
+import { buildGfsTools, GFS_LOGO_SRC, TOOLS } from "../../scripts/build-gfs-tools.mjs";
 
 describe("build-gfs-tools (React 18 UMD bundle safety)", () => {
-  it("builds all 8 GeFeiSites tools without React 19 jsx-runtime symbols or null media URLs", async () => {
+  it("builds all 8 GeFeiSites tools without React 19 jsx-runtime symbols, null media URLs, or Next-only asset paths", async () => {
     const results = await buildGfsTools({ write: false });
     expect(results).toHaveLength(TOOLS.length);
     expect(results.map((r) => r.key).sort()).toEqual([
@@ -22,7 +22,12 @@ describe("build-gfs-tools (React 18 UMD bundle safety)", () => {
       expect(tool.js).not.toContain("react.transitional.element");
       expect(tool.js).not.toMatch(/url\s*:\s*null/);
       expect(tool.js).not.toMatch(/src\s*:\s*null/);
+      expect(tool.js).not.toContain('"/logo.png"');
+      expect(tool.js).not.toContain('"/zh/editor"');
       expect(tool.js).toContain("window.React.createElement");
     }
+
+    const editorBundle = results.find((r) => r.key === "gui-editor");
+    expect(editorBundle?.js).toContain(GFS_LOGO_SRC);
   }, 30_000);
 });
