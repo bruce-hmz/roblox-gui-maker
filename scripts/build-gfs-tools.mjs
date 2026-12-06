@@ -17,13 +17,84 @@ const PAID_NOTICES_HTML =
   '<div data-gf-if-paid hidden class="mb-4 rounded-xl border border-success/40 bg-success/10 px-4 py-3 text-xs text-success">Payment confirmed! Your Studio Pro access and credits are unlocked.</div>\n' +
   '<div data-gf-if-pending hidden class="mb-4 rounded-xl border border-focus/40 bg-primary/10 px-4 py-3 text-xs text-focus">Payment confirmation in progress — unlock activates automatically once confirmed.</div>';
 
+export const GUI_EDITOR_MOUNT_HTML =
+  '<div data-rgm-mount class="rgm-editor-mount">' +
+  '<div class="rgm-ed-skel-m" aria-hidden="true">' +
+  '<div style="display:flex;align-items:center;justify-content:space-between;height:2rem">' +
+  '<div style="display:flex;align-items:center;gap:0.5rem"><div class="rgm-skel-bar" style="width:2rem;height:2rem;border-radius:0.5rem"></div><div class="rgm-skel-bar" style="width:7.5rem;height:1rem"></div></div>' +
+  '<div class="rgm-skel-bar" style="width:6.5rem;height:2rem"></div>' +
+  "</div>" +
+  '<div style="display:flex;gap:0.5rem"><div class="rgm-skel-bar" style="flex:1;height:2.125rem;border-radius:0.5rem"></div><div class="rgm-skel-bar" style="width:6rem;height:2.125rem;border-radius:0.5rem"></div></div>' +
+  '<div class="rgm-skel-bar" style="height:2.25rem;border-radius:0.5rem"></div>' +
+  '<div class="rgm-skel-bar" style="width:100%;max-width:28rem;margin:0 auto;aspect-ratio:16/9;border-radius:0.75rem"></div>' +
+  '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.5rem">' +
+  '<div class="rgm-skel-bar" style="height:2.5rem;border-radius:0.5rem"></div>' +
+  '<div class="rgm-skel-bar" style="height:2.5rem;border-radius:0.5rem"></div>' +
+  '<div class="rgm-skel-bar" style="height:2.5rem;border-radius:0.5rem"></div>' +
+  '<div class="rgm-skel-bar" style="height:2.5rem;border-radius:0.5rem"></div>' +
+  '<div class="rgm-skel-bar" style="grid-column:span 2 / span 2;height:2.5rem;border-radius:0.5rem"></div>' +
+  "</div>" +
+  '<div class="rgm-skel-bar" style="height:2.375rem;border-radius:0.75rem"></div>' +
+  "</div>" +
+  '<div class="rgm-ed-skel-d" aria-hidden="true">' +
+  '<div style="height:3rem;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 1rem;background:#191b24;border-bottom:1px solid #2d313f">' +
+  '<div style="display:flex;align-items:center;gap:0.75rem"><div class="rgm-skel-bar" style="width:2.25rem;height:2.25rem;border-radius:0.5rem"></div><div class="rgm-skel-bar" style="width:8.5rem;height:1rem"></div></div>' +
+  '<div class="rgm-skel-bar" style="width:6.25rem;height:2rem"></div>' +
+  '<div style="display:flex;align-items:center;gap:0.5rem"><div class="rgm-skel-bar" style="width:5.5rem;height:2rem"></div><div class="rgm-skel-bar" style="width:5.5rem;height:2rem"></div><div class="rgm-skel-bar" style="width:6rem;height:2rem"></div></div>' +
+  "</div>" +
+  '<div style="flex:1;min-height:0;display:flex">' +
+  '<div style="width:18rem;flex-shrink:0;background:#191b24;border-right:1px solid #2d313f;padding:0.75rem;display:flex;flex-direction:column;gap:0.625rem"><div class="rgm-skel-bar" style="height:1.75rem"></div><div class="rgm-skel-bar" style="height:2rem"></div><div class="rgm-skel-bar" style="height:2rem"></div><div class="rgm-skel-bar" style="height:2rem"></div><div class="rgm-skel-bar" style="height:2rem"></div></div>' +
+  '<div style="flex:1;min-width:0;background:#11131c;display:flex;flex-direction:column"><div style="height:2.25rem;flex-shrink:0;border-bottom:1px solid #2d313f"></div><div style="flex:1;display:grid;place-items:center;padding:2rem"><div style="width:100%;max-width:860px;aspect-ratio:16/9;border-radius:0.75rem;background:#0c0e17;border:1px solid #3f4852"></div></div></div>' +
+  '<div style="width:18rem;flex-shrink:0;background:#191b24;border-left:1px solid #2d313f;padding:0.75rem;display:flex;flex-direction:column;gap:0.625rem"><div class="rgm-skel-bar" style="height:1.75rem"></div><div class="rgm-skel-bar" style="height:2.5rem"></div><div class="rgm-skel-bar" style="height:2.5rem"></div><div class="rgm-skel-bar" style="height:2.5rem"></div></div>' +
+  "</div>" +
+  '<div style="height:13rem;flex-shrink:0;background:#191b24;border-top:1px solid #2d313f;display:flex;flex-direction:column"><div style="height:2.25rem;flex-shrink:0;border-bottom:1px solid #2d313f"></div><div style="padding:1rem;display:flex;flex-direction:column;gap:0.5rem"><div class="rgm-skel-bar" style="width:45%;height:0.75rem"></div><div class="rgm-skel-bar" style="width:65%;height:0.75rem"></div><div class="rgm-skel-bar" style="width:55%;height:0.75rem"></div></div></div>' +
+  "</div>" +
+  "</div>";
+
+export const GUI_EDITOR_MOUNT_CSS = [
+  '[data-gf-tool="gui-editor"]{position:relative}',
+  '[data-gf-tool="gui-editor"]>[data-gf-if-paid],[data-gf-tool="gui-editor"]>[data-gf-if-pending]{position:fixed;top:3.5rem;left:50%;transform:translateX(-50%);z-index:45;margin-bottom:0;max-width:min(44rem,calc(100vw - 1.5rem));box-shadow:0 12px 32px rgba(0,0,0,.45)}',
+  ".rgm-editor-mount,.rgm-editor-mobile{display:block;width:100%;box-sizing:border-box;min-height:max(75vh,680px)}",
+  ".rgm-editor-mobile{display:flex}",
+  ".rgm-ed-skel-d{display:none}",
+  ".rgm-ed-skel-m{display:flex;flex-direction:column;gap:1rem;padding:1.25rem 1rem;min-height:max(75vh,680px);box-sizing:border-box;background:#0c0e17}",
+  "@media (min-width:768px){.rgm-editor-mount,[data-gf-tool=\"gui-editor\"] [data-rgm-mount]{height:100vh;min-height:100vh;overflow:hidden}.rgm-editor-mobile,.rgm-ed-skel-m{display:none}.rgm-ed-skel-d{display:flex;flex-direction:column;height:100%;width:100%;overflow:hidden;background:#0c0e17}}",
+  ".rgm-editor-ai-overlay{position:absolute;top:2.625rem;left:18.5rem;right:18.5rem;z-index:20;display:flex;flex-direction:column;gap:.375rem;pointer-events:none}",
+  ".rgm-editor-ai-overlay>*{pointer-events:auto}",
+  ".rgm-skel-bar{background:#282933;border-radius:.375rem}",
+  ".col-span-2{grid-column:span 2 / span 2}",
+].join("\n");
+
+export const PRO_HUB_MOUNT_HTML =
+  '<div data-rgm-mount class="rgm-pro-hub-mount">' +
+  '<div class="rgm-pro-skel" aria-hidden="true">' +
+  '<div class="rgm-skel-bar" style="width:14rem;height:1.5rem;margin-bottom:0.75rem"></div>' +
+  '<div class="rgm-skel-bar" style="width:65%;height:1.75rem;margin-bottom:0.75rem"></div>' +
+  '<div class="rgm-skel-bar" style="width:85%;height:1rem;margin-bottom:0.5rem"></div>' +
+  '<div class="rgm-skel-bar" style="width:72%;height:1rem;margin-bottom:1.25rem"></div>' +
+  '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0.75rem;padding-top:1rem;border-top:1px solid #2d313f">' +
+  '<div class="rgm-skel-bar" style="height:5.5rem;border-radius:0.75rem"></div>' +
+  '<div class="rgm-skel-bar" style="height:5.5rem;border-radius:0.75rem"></div>' +
+  '<div class="rgm-skel-bar" style="height:5.5rem;border-radius:0.75rem"></div>' +
+  "</div>" +
+  "</div>" +
+  "</div>";
+
+export const PRO_HUB_MOUNT_CSS = [
+  '[data-gf-tool="pro-hub"]:not([data-arg="pricing"]) [data-rgm-mount]{display:block;min-height:460px}',
+  '[data-gf-tool="pro-hub"][data-arg="pricing"] [data-rgm-mount]{display:block;min-height:680px}',
+  ".rgm-pro-skel{margin-bottom:2.5rem;border-radius:1rem;border:1px solid #2d313f;background:#191b24;padding:1.5rem;min-height:460px;box-sizing:border-box}",
+  '[data-gf-tool="pro-hub"][data-arg="pricing"] .rgm-pro-skel{min-height:680px}',
+  ".rgm-skel-bar{background:#282933;border-radius:.375rem}",
+].join("\n");
+
 export const TOOLS = [
   {
     key: "gui-editor",
     title: "Roblox GUI Editor — Drag, Drop & Export Clean Luau",
     libs: [...REACT_LIBS, FFLATE_LIB],
-    html: `${PAID_NOTICES_HTML}\n<div data-rgm-mount class="min-h-[640px]"></div>`,
-    css: "",
+    html: `${PAID_NOTICES_HTML}\n${GUI_EDITOR_MOUNT_HTML}`,
+    css: GUI_EDITOR_MOUNT_CSS,
     entryCode: `
 import { Editor } from "./app/editor/Editor";
 const el = root.querySelector("[data-rgm-mount]");
@@ -117,8 +188,8 @@ if (el) window.ReactDOM.createRoot(el).render(window.React.createElement(AvatarG
     key: "pro-hub",
     title: "Studio Pro Pass & UI Kit Bundle Hub",
     libs: [...REACT_LIBS, FFLATE_LIB],
-    html: `${PAID_NOTICES_HTML}\n<div data-rgm-mount></div>`,
-    css: "",
+    html: `${PAID_NOTICES_HTML}\n${PRO_HUB_MOUNT_HTML}`,
+    css: PRO_HUB_MOUNT_CSS,
     entryCode: `
 import { GfsProHub } from "./app/gfs-tools/GfsProHub";
 const el = root.querySelector("[data-rgm-mount]");

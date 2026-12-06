@@ -82,8 +82,8 @@ export default function KitsPage() {
         </p>
 
         <div className="grid sm:grid-cols-2 gap-5">
-          {KITS.map((kit) => (
-            <KitCard key={kit.slug} kit={kit} />
+          {KITS.map((kit, index) => (
+            <KitCard key={kit.slug} kit={kit} priority={index < 2} />
           ))}
         </div>
 

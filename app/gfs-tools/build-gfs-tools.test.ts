@@ -29,5 +29,15 @@ describe("build-gfs-tools (React 18 UMD bundle safety)", () => {
 
     const editorBundle = results.find((r) => r.key === "gui-editor");
     expect(editorBundle?.js).toContain(GFS_LOGO_SRC);
+    expect(editorBundle?.html).toContain('data-rgm-mount class="rgm-editor-mount"');
+    expect(editorBundle?.html).toContain('class="rgm-ed-skel-d"');
+    expect(editorBundle?.html).toContain('class="rgm-ed-skel-m"');
+    expect(editorBundle?.css).toContain("height:100vh");
+    expect(editorBundle?.css).toContain("min-height:max(75vh,680px)");
+
+    const proHubBundle = results.find((r) => r.key === "pro-hub");
+    expect(proHubBundle?.html).toContain('data-rgm-mount class="rgm-pro-hub-mount"');
+    expect(proHubBundle?.html).toContain('class="rgm-pro-skel"');
+    expect(proHubBundle?.css).toContain("min-height:460px");
   }, 30_000);
 });
