@@ -44,6 +44,7 @@ type Props = {
   onRename: (id: string, name: string) => void;
   onMoveInside: (id: string, parentId: string) => void;
   onMoveRelative: (id: string, targetId: string, position: "before" | "after") => void;
+  notice?: string | null;
 };
 
 export const Palette = memo(function Palette({
@@ -55,6 +56,7 @@ export const Palette = memo(function Palette({
   onRename,
   onMoveInside,
   onMoveRelative,
+  notice,
 }: Props) {
   const [tab, setTab] = useState<"components" | "hierarchy">("components");
   return (
@@ -130,6 +132,15 @@ export const Palette = memo(function Palette({
               })}
             </div>
           ))}
+        </div>
+      )}
+      {notice && (
+        <div
+          role="status"
+          className="shrink-0 border-t border-line bg-panel-raised px-3 py-1.5 text-[11px] font-medium text-focus truncate"
+          title={notice}
+        >
+          {notice}
         </div>
       )}
     </aside>

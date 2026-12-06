@@ -65,19 +65,60 @@ describe("gfs-ai", () => {
     expect((built!.scene as unknown[]).length).toBeGreaterThan(0);
   });
 
-  it("surfaces rate limit / credit exhaustion without masking with template fallback", async () => {
-    vi.stubGlobal("window", {
-      GF: {
-        ai: {
-          run: vi.fn().mockRejectedValue({ code: "not_enough_credits", message: "Out of credits" }),
+  it("surfaces rate limit / credit exhaustion (including free_quota_used) without masking with template fallback", async () => {
+    for (const code of ["not_enough_credits", "free_quota_used", "free_network_used"]) {
+      vi.stubGlobal("window", {
+        GF: {
+          ai: {
+            run: vi.fn().mockRejectedValue({ code, message: `limit: ${code}` }),
+          },
         },
+      });
+      const out = await generateGuiScene({ prompt: "fantasy rpg shop", locale: "en" });
+      expect(out.ok).toBe(false);
+      if (!out.ok) {
+        expect(out.rateLimited).toBe(true);
+        expect(out.error).toContain(code);
+      }
+    }
+  });
+
+  it("caps long prompts at 2000 chars and parses direct Kie.ai / Responses / Claude JSON shapes", async () => {
+    const run = vi.fn().mockResolvedValue({
+      status: "succeeded",
+      outputs: [],
+      data: {
+        screenType: "inventory",
+        genre: "rpg",
+        mood: "neon",
+        title: "CYBER VAULT",
+        blocks: [{ type: "item-grid", count: 16 }, { type: "item-details" }],
       },
     });
-    const out = await generateGuiScene({ prompt: "fantasy rpg shop", locale: "en" });
-    expect(out.ok).toBe(false);
-    if (!out.ok) {
-      expect(out.rateLimited).toBe(true);
+    vi.stubGlobal("window", { GF: { ai: { run } } });
+    const hugePrompt = "a".repeat(2600);
+    const out = await generateGuiScene({ prompt: hugePrompt, locale: "en" });
+    expect(out.ok).toBe(true);
+    if (out.ok) {
+      expect(out.meta.fallbackUsed).toBe(false);
+      expect(out.meta.screenType).toBe("inventory");
     }
+    const sentInput = run.mock.calls[0]?.[1] as { request?: string };
+    expect(sentInput.request?.length).toBe(2000);
+
+    const claudeBuilt = buildSceneFromGfsOutput({
+      status: "succeeded",
+      data: {
+        content: [
+          {
+            type: "text",
+            text: '{"screenType":"hud","blocks":[{"type":"stat-bar","stat":"health"}]}',
+          },
+        ],
+      },
+    });
+    expect(claudeBuilt?.meta.fallbackUsed).toBe(false);
+    expect(claudeBuilt?.meta.screenType).toBe("hud");
   });
 
   it("falls back to matching template when upstream AI fails transiently", async () => {

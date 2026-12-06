@@ -8,6 +8,8 @@ import type { AiHandoff } from "../lib/ai-handoff";
 import type { GenerateGuiResult } from "../lib/ai-client";
 import { getGF, type GfAiRunResult } from "./gfs-global";
 
+export const MAX_GFS_PROMPT_CHARS = 2000;
+
 const TEMPLATE_BY_SCREEN: Record<string, string> = {
   "main-menu": "main-menu",
   shop: "game-pass-shop",
@@ -43,10 +45,30 @@ function extractRawModelPayload(result: GfAiRunResult | null | undefined): unkno
   if (result.data && typeof result.data === "object") {
     const d = result.data as Record<string, unknown>;
     if ("screenType" in d && "blocks" in d) return d;
+    if (typeof d.output_text === "string") return extractJsonObject(d.output_text);
+    if (Array.isArray(d.output)) {
+      for (const item of d.output as Array<{ content?: Array<{ text?: string }> }>) {
+        if (!Array.isArray(item?.content)) continue;
+        for (const part of item.content) {
+          if (typeof part?.text === "string" && part.text.trim()) {
+            const parsed = extractJsonObject(part.text);
+            if (parsed) return parsed;
+          }
+        }
+      }
+    }
     if (Array.isArray(d.choices)) {
       const first = d.choices[0] as { message?: { content?: string }; text?: string } | undefined;
       const content = first?.message?.content ?? first?.text;
       if (typeof content === "string") return extractJsonObject(content);
+    }
+    if (Array.isArray(d.content)) {
+      for (const part of d.content as Array<{ text?: string }>) {
+        if (typeof part?.text === "string" && part.text.trim()) {
+          const parsed = extractJsonObject(part.text);
+          if (parsed) return parsed;
+        }
+      }
     }
     if (typeof d.text === "string") return extractJsonObject(d.text);
     if (typeof d.content === "string") return extractJsonObject(d.content);
@@ -117,7 +139,7 @@ export async function generateGuiScene(options: {
 
   try {
     const result = await gf.ai.run("gui-editor", {
-      request: prompt,
+      request: prompt.slice(0, MAX_GFS_PROMPT_CHARS),
       lang: locale,
     });
     const built = buildSceneFromGfsOutput(result, startedAt);
@@ -134,6 +156,8 @@ export async function generateGuiScene(options: {
       code === "rate_limited" ||
       code === "limit_reached" ||
       code === "free_limit" ||
+      code === "free_quota_used" ||
+      code === "free_network_used" ||
       code === "login_required"
     ) {
       return {
@@ -142,7 +166,13 @@ export async function generateGuiScene(options: {
         error: e?.message || code,
       };
     }
-    if (code === "prompt_blocked" || code === "prompt_review" || code === "bad_input") {
+    if (
+      code === "prompt_blocked" ||
+      code === "prompt_review" ||
+      code === "bad_input" ||
+      code === "too_many_running" ||
+      code === "sift_busy"
+    ) {
       return {
         ok: false,
         rateLimited: false,

@@ -263,7 +263,9 @@ function stripFunnelParams() {
   }
 }
 
-type AiInfo = { prompt: string; screenType: string; locale: "en" | "zh" };
+type AiInfo = { prompt: string; screenType: string; locale: "en" | "zh"; fallbackUsed?: boolean };
+
+const EDITOR_AI_MAX_CHARS = 2000;
 
 export function Editor({
   initialScene,
@@ -294,6 +296,7 @@ export function Editor({
   const [mobileCodeOpen, setMobileCodeOpen] = useState(false);
   const [previewVisibility, setPreviewVisibility] = useState<PreviewVisibility | null>(null);
   const [previewNotice, setPreviewNotice] = useState<string | null>(null);
+  const [paletteNotice, setPaletteNotice] = useState<string | null>(null);
   // AI funnel: the bar shown when the scene arrived from /api/generate-gui.
   const [aiInfo, setAiInfo] = useState<AiInfo | null>(null);
   // Activation onboarding: one-time "this is editable" strip + properties
@@ -304,6 +307,8 @@ export function Editor({
   const [aiUpgradeSuggested, setAiUpgradeSuggested] = useState(false);
   const aiInfoRef = useRef<AiInfo | null>(null);
   const aiFirstEditFired = useRef(false);
+  const aiPromptInputRef = useRef<HTMLInputElement | null>(null);
+  const paletteNoticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sceneRef = useRef(scene);
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
@@ -426,6 +431,15 @@ export function Editor({
     }
   }, []);
 
+  const flashPaletteNotice = useCallback((message: string) => {
+    setPaletteNotice(message);
+    if (paletteNoticeTimer.current) clearTimeout(paletteNoticeTimer.current);
+    paletteNoticeTimer.current = setTimeout(() => {
+      paletteNoticeTimer.current = null;
+      setPaletteNotice(null);
+    }, 2400);
+  }, []);
+
   const addNode = useCallback(
     (cls: RobloxClass) => {
       const existingScreenGui =
@@ -434,6 +448,7 @@ export function Editor({
           : undefined;
       if (existingScreenGui) {
         setSelectedId(existingScreenGui.id);
+        flashPaletteNotice(`Selected ${existingScreenGui.name} (1 ScreenGui per scene)`);
         return;
       }
       const curSelected =
@@ -446,22 +461,30 @@ export function Editor({
       const node = createNode(cls, sceneRef.current, parentId);
       mutate((s) => [...s, node], true);
       setSelectedId(node.id);
+      flashPaletteNotice(`Added ${node.name}`);
     },
-    [mutate]
+    [mutate, flashPaletteNotice]
   );
 
   const applyDecorator = useCallback(
     (cls: RobloxClass) => {
       let targetId = selectedIdRef.current;
-      if (!targetId) {
+      let targetNode = sceneRef.current.find((n) => n.id === targetId && n.cls !== "ScreenGui");
+      if (!targetNode) {
         const fallbackNode = sceneRef.current.find((n) => n.cls !== "ScreenGui");
-        if (!fallbackNode) return;
+        if (!fallbackNode) {
+          flashPaletteNotice(`Add a Frame or Button first to apply ${cls}`);
+          return;
+        }
+        targetNode = fallbackNode;
         targetId = fallbackNode.id;
         setSelectedId(targetId);
       }
+      const activeTargetId = targetNode.id;
+      const activeTargetName = targetNode.name;
       mutate((s) => {
         const map = (fn: (n: SceneNode) => SceneNode) =>
-          s.map((n) => (n.id === targetId ? fn(n) : n));
+          s.map((n) => (n.id === activeTargetId ? fn(n) : n));
         if (cls === "UICorner")
           return map((n) => ({ ...n, cornerRadius: n.cornerRadius > 0 ? 0 : 12 }));
         if (cls === "UIGradient")
@@ -492,8 +515,9 @@ export function Editor({
           return map((n) => ({ ...n, padding: n.padding ? undefined : 12 }));
         return s;
       }, true);
+      flashPaletteNotice(`Toggled ${cls} on ${activeTargetName}`);
     },
-    [mutate]
+    [mutate, flashPaletteNotice]
   );
 
   const updateNode = useCallback(
@@ -677,6 +701,7 @@ export function Editor({
               prompt: typeof handoff.prompt === "string" ? handoff.prompt : "",
               screenType: handoff.meta.screenType,
               locale: handoff.locale === "zh" ? "zh" : "en",
+              fallbackUsed: handoff.meta.fallbackUsed === "template",
             };
             aiInfoRef.current = info;
             setAiInfo(info);
@@ -843,10 +868,22 @@ export function Editor({
         if (outcome.rateLimited) {
           trackEvent("ai_generate_failure", { reason: "rate_limited" });
           setAiUpgradeSuggested(true);
-          setAiRegenerateError("Free AI quota reached (3/hr, 5/day).");
+          setAiRegenerateError(
+            outcome.error && outcome.error !== "rate_limited" && outcome.error !== "free_quota_used"
+              ? outcome.error
+              : "Free AI quota reached (5/day). Sign in or unlock Studio Pro for more generations."
+          );
           return;
         }
-        throw new Error(outcome.error || "generate failed");
+        const detail =
+          outcome.error && outcome.error !== "generate failed"
+            ? outcome.error
+            : "AI generation failed — your current GUI is unchanged.";
+        trackEvent("ai_generate_failure", {
+          reason: isRegenerate ? "regenerate" : "inline_prompt",
+        });
+        setAiRegenerateError(detail);
+        return;
       }
       const generated = sanitizeScene(outcome.scene);
       if (!generated) throw new Error("generate failed");
@@ -873,6 +910,7 @@ export function Editor({
         prompt: trimmed,
         screenType: outcome.meta.screenType,
         locale,
+        fallbackUsed,
       };
       aiInfoRef.current = next;
       setAiInfo(next);
@@ -1137,6 +1175,7 @@ export function Editor({
       if (copyTimer.current) clearTimeout(copyTimer.current);
       if (pluginJsonTimer.current) clearTimeout(pluginJsonTimer.current);
       if (autoSyncTimer.current) clearTimeout(autoSyncTimer.current);
+      if (paletteNoticeTimer.current) clearTimeout(paletteNoticeTimer.current);
     };
   }, []);
 
@@ -1363,7 +1402,11 @@ export function Editor({
           <input
             type="text"
             value={aiPromptInput}
-            onChange={(e) => setAiPromptInput(e.target.value)}
+            maxLength={EDITOR_AI_MAX_CHARS}
+            onChange={(e) => {
+              setAiPromptInput(e.target.value);
+              if (aiRegenerateError) setAiRegenerateError(null);
+            }}
             placeholder="Describe a GUI (e.g. simulator shop, RPG inventory)..."
             className="min-w-0 flex-1 rounded-lg border border-line bg-input px-3 py-2 text-xs text-ink placeholder:text-ink-mute focus:border-focus focus:outline-none"
           />
@@ -1379,6 +1422,11 @@ export function Editor({
         {aiInfo && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-panel px-3 py-2 text-xs">
             <span className="font-semibold text-focus">AI · {aiInfo.screenType}</span>
+            {aiInfo.fallbackUsed && (
+              <span className="rounded bg-raised px-1.5 py-0.5 text-[10px] font-medium text-ink-dim">
+                Starter template fallback
+              </span>
+            )}
             <span className="min-w-0 flex-1 truncate text-ink-mute">&ldquo;{aiInfo.prompt}&rdquo;</span>
             <button
               type="button"
@@ -1516,12 +1564,22 @@ export function Editor({
           >
             <span className="shrink-0 font-semibold text-focus">AI Prompt</span>
             <input
+              ref={aiPromptInputRef}
               type="text"
               value={aiPromptInput}
-              onChange={(e) => setAiPromptInput(e.target.value)}
+              maxLength={EDITOR_AI_MAX_CHARS}
+              onChange={(e) => {
+                setAiPromptInput(e.target.value);
+                if (aiRegenerateError) setAiRegenerateError(null);
+              }}
               placeholder="Describe a Roblox GUI to generate (e.g. simulator shop with 6 game passes, RPG inventory, horror menu)..."
               className="min-w-0 flex-1 rounded-md border border-line bg-input px-3 py-1.5 text-xs text-ink placeholder:text-ink-mute focus:border-focus focus:outline-none"
             />
+            {aiPromptInput.length > 1200 && (
+              <span className="shrink-0 text-[11px] tabular-nums text-ink-mute">
+                {aiPromptInput.length}/{EDITOR_AI_MAX_CHARS}
+              </span>
+            )}
             <button
               type="submit"
               disabled={aiRegenerating || !aiPromptInput.trim()}
@@ -1549,6 +1607,7 @@ export function Editor({
                   trackEvent("ai_prompt_chip_click", { chip, locale });
                   setAiPromptInput(chip);
                   setAiRegenerateError(null);
+                  aiPromptInputRef.current?.focus();
                 }}
                 className="rounded-full border border-line bg-panel px-2.5 py-0.5 text-[11px] text-ink-dim transition hover:border-focus hover:text-ink disabled:opacity-50"
               >
@@ -1556,6 +1615,61 @@ export function Editor({
               </button>
             ))}
           </div>
+          {aiRegenerateError && (
+            <div className="flex items-center gap-2 pl-16">
+              <span role="alert" className="text-danger">
+                {aiRegenerateError}
+              </span>
+              {aiUpgradeSuggested && (
+                <button
+                  type="button"
+                  onClick={() => setProModalOpen(true)}
+                  className="rounded-md border border-focus/60 bg-raised px-2 py-0.5 font-semibold text-ink transition hover:border-focus hover:bg-raised-hi"
+                >
+                  Unlock 10× AI Quota →
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {!aiPromptOpen && !aiInfo && (aiRegenerating || aiRegenerateError) && (
+        <div className="flex h-9 shrink-0 items-center gap-3 border-b border-line bg-panel-raised px-4 text-xs select-none">
+          {aiRegenerating ? (
+            <span role="status" className="font-medium text-focus">
+              Generating your Roblox GUI with AI…
+            </span>
+          ) : (
+            <>
+              <span role="alert" className="text-danger">
+                {aiRegenerateError}
+              </span>
+              {aiUpgradeSuggested && (
+                <button
+                  type="button"
+                  onClick={() => setProModalOpen(true)}
+                  className="rounded-md border border-focus/60 bg-raised px-2.5 py-1 font-semibold text-ink transition hover:border-focus hover:bg-raised-hi"
+                >
+                  Unlock 10× AI Quota →
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setAiPromptOpen(true)}
+                className="rounded-md border border-line px-2.5 py-1 font-medium text-ink-dim hover:border-focus hover:text-ink"
+              >
+                Edit Prompt
+              </button>
+              <button
+                type="button"
+                onClick={() => setAiRegenerateError(null)}
+                aria-label="Dismiss error"
+                className="ml-auto grid h-6 w-6 place-items-center rounded-md text-ink-mute hover:bg-raised hover:text-ink"
+              >
+                ×
+              </button>
+            </>
+          )}
         </div>
       )}
       {aiInfo && (
@@ -1563,6 +1677,14 @@ export function Editor({
           <span className="rounded-full bg-primary/15 px-2.5 py-0.5 font-semibold text-focus">
             AI-generated · {aiInfo.screenType}
           </span>
+          {aiInfo.fallbackUsed && (
+            <span
+              className="shrink-0 rounded-full border border-line bg-raised px-2 py-0.5 text-[11px] font-medium text-ink-dim"
+              title="AI model was busy, so a matching starter template was loaded. Click Regenerate to retry."
+            >
+              Starter template fallback
+            </span>
+          )}
           <span className="min-w-0 flex-1 truncate text-ink-mute" title={aiInfo.prompt}>
             &ldquo;{aiInfo.prompt}&rdquo;
           </span>
@@ -1629,6 +1751,7 @@ export function Editor({
           onRename={renameNode}
           onMoveInside={moveInside}
           onMoveRelative={moveRelative}
+          notice={paletteNotice}
         />
         <Canvas
           scene={scene}
