@@ -582,12 +582,14 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
                   {zh ? "黄线 = 5% 安全区 · 蓝框 = 1:1 图标裁切区" : "Yellow = 5% Safe · Blue = 1:1 Crop"}
                 </span>
               </div>
-              <div className="relative w-full overflow-hidden rounded-xl border border-line bg-surface">
+              <div className="relative w-full aspect-video overflow-hidden rounded-xl border border-line bg-surface">
                 {preview16x9Url && (
                   <img
                     src={preview16x9Url}
                     alt="1920x1080 Roblox Thumbnail preview"
-                    className="block w-full h-auto"
+                    width={THUMBNAIL_WIDTH}
+                    height={THUMBNAIL_HEIGHT}
+                    className="block h-full w-full object-cover"
                   />
                 )}
                 {showSafeZones && (
@@ -653,13 +655,17 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
                   {zh ? "Roblox 发现页小卡缩略图（220px 宽）" : "Roblox Discover Card Size (220px)"}
                 </p>
                 <div className="w-[220px] rounded-lg overflow-hidden border border-line bg-surface">
-                  {preview16x9Url && (
-                    <img
-                      src={preview16x9Url}
-                      alt="Discover card thumbnail preview"
-                      className="block w-full h-auto"
-                    />
-                  )}
+                  <div className="aspect-video w-full bg-surface">
+                    {preview16x9Url && (
+                      <img
+                        src={preview16x9Url}
+                        alt="Discover card thumbnail preview"
+                        width={220}
+                        height={124}
+                        className="block h-full w-full object-cover"
+                      />
+                    )}
+                  </div>
                   <div className="p-2 text-[11px] flex items-center justify-between text-ink-mute">
                     <span className="font-semibold text-ink truncate">
                       {headlineTop || "Experience"}
@@ -670,13 +676,17 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
               </div>
 
               <div className="rounded-2xl border border-line bg-panel p-4 flex items-center gap-4">
-                {previewIconUrl && (
-                  <img
-                    src={previewIconUrl}
-                    alt="1:1 Game Icon preview"
-                    className="h-24 w-24 shrink-0 rounded-xl border border-line object-cover"
-                  />
-                )}
+                <div className="h-24 w-24 shrink-0 overflow-hidden rounded-xl border border-line bg-surface">
+                  {previewIconUrl && (
+                    <img
+                      src={previewIconUrl}
+                      alt="1:1 Game Icon preview"
+                      width={96}
+                      height={96}
+                      className="h-full w-full object-cover"
+                    />
+                  )}
+                </div>
                 <div className="space-y-1 text-xs">
                   <p className="font-semibold text-ink">
                     {zh ? "1:1 游戏图标（512×512）" : "1:1 Game Icon Crop (512×512)"}

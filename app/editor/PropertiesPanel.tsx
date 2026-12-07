@@ -89,7 +89,10 @@ export const PropertiesPanel = memo(function PropertiesPanel({
       ) : null}
 
       {node ? (
-        <div className="flex-1 overflow-y-auto scroll-thin p-3 flex flex-col gap-4">
+        <div
+          key="inspector-props"
+          className="flex-1 overflow-y-auto scroll-thin p-3 flex flex-col gap-4"
+        >
           <div className="flex items-center gap-2 px-1">
             <span className="grid place-items-center w-6 h-6 rounded bg-input text-focus">
               <Box className="w-3.5 h-3.5" />
@@ -660,7 +663,10 @@ export const PropertiesPanel = memo(function PropertiesPanel({
           </Group>
         </div>
       ) : (
-        <div className="flex-1 grid place-items-center p-6 text-center">
+        <div
+          key="inspector-empty"
+          className="flex-1 overflow-y-auto grid place-items-center p-6 text-center"
+        >
           <p className="text-sm text-ink-mute">
             Select an element on the canvas to edit its properties.
           </p>

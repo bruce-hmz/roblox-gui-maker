@@ -29,5 +29,35 @@ describe("build-gfs-tools (React 18 UMD bundle safety)", () => {
 
     const editorBundle = results.find((r) => r.key === "gui-editor");
     expect(editorBundle?.js).toContain(GFS_LOGO_SRC);
+    expect(editorBundle?.js).toContain("inspector-props");
+    expect(editorBundle?.js).toContain("inspector-empty");
+    expect(editorBundle?.js).toContain('toolbar-auth');
+    expect(editorBundle?.html).toContain('data-rgm-mount class="rgm-editor-mount"');
+    expect(editorBundle?.html).toContain('class="rgm-ed-skel-d"');
+    expect(editorBundle?.html).toContain('class="rgm-ed-skel-m"');
+    expect(editorBundle?.css).toContain("height:100vh");
+    expect(editorBundle?.css).toContain("min-height:max(75vh,680px)");
+
+    const proHubBundle = results.find((r) => r.key === "pro-hub");
+    expect(proHubBundle?.js).toContain("USD 4.90");
+    expect(proHubBundle?.js).toContain("USD 14.90");
+    expect(proHubBundle?.js).toContain("pricing-login");
+    expect(proHubBundle?.html).toContain('data-rgm-mount class="rgm-pro-hub-mount"');
+    expect(proHubBundle?.html).toContain('class="rgm-pro-skel"');
+    expect(proHubBundle?.css).toContain("min-height:460px");
+    expect(proHubBundle?.css).toContain("min-height:700px");
+
+    for (const key of [
+      "shirt-template-maker",
+      "gamepass-icon-maker",
+      "shirt-tester",
+      "thumbnail-maker",
+      "ui-sizer",
+      "avatar-gallery",
+    ]) {
+      const b = results.find((r) => r.key === key);
+      expect(b?.html).toContain('class="rgm-tool-skel"');
+      expect(b?.css).toContain("min-height:");
+    }
   }, 30_000);
 });

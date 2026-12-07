@@ -147,6 +147,30 @@ export default async function KitDetailPage({
           </Link>
         </div>
 
+        {/* primary hero screen preview above Pro download card for immediate LCP & zero CLS */}
+        {kit.screens[0] && kitScene(kit, kit.screens[0].template) && (
+          <section className="mb-10">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h2 className="text-lg font-semibold text-ink">
+                {kit.screens[0].role}
+              </h2>
+              <Link
+                href={`/editor?template=${kit.screens[0].template}&theme=${kit.theme}`}
+                className="text-sm text-focus hover:underline font-medium"
+              >
+                Open {kit.screens[0].role} in editor →
+              </Link>
+            </div>
+            <div className="rounded-2xl ring-1 ring-line overflow-hidden shadow-xl shadow-black/40">
+              <SceneThumb
+                src={templatePreviewSrc(kit.screens[0].template, kit.theme)}
+                alt={`${kit.name}: ${kit.screens[0].role} screen preview`}
+                priority
+              />
+            </div>
+          </section>
+        )}
+
         <KitProDownloadCard
           kitSlug={kit.slug}
           kitName={kit.name}
@@ -155,9 +179,9 @@ export default async function KitDetailPage({
           locale="en"
         />
 
-        {/* screens, recolored with the shared theme */}
+        {/* remaining screens, recolored with the shared theme */}
         <div className="space-y-8">
-          {kit.screens.map((screen) => {
+          {kit.screens.slice(1).map((screen) => {
             const scene = kitScene(kit, screen.template);
             if (!scene) return null;
             return (

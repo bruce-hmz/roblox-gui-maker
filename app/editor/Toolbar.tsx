@@ -274,6 +274,22 @@ export const Toolbar = memo(function Toolbar({
             <span>{exportingRbxmx ? "Exporting…" : "Export .rbxmx"}</span>
           </button>
         )}
+        {process.env.NEXT_PUBLIC_GFS_RUNTIME === "1" && (
+          <button
+            type="button"
+            data-rgm-injected="toolbar-auth"
+            title="Sign in with Google for 5 free AI GUI runs & cross-device credit sync"
+            onClick={() => {
+              const gf = (window as { GF?: { login?: () => void } }).GF;
+              if (gf && typeof gf.login === "function") gf.login();
+              else window.location.assign("/pricing");
+            }}
+            style={{ width: "6.75rem" }}
+            className="flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-focus/50 bg-panel-raised px-2 text-xs font-semibold text-focus transition hover:bg-focus/15"
+          >
+            Sign in · +5 AI
+          </button>
+        )}
       </div>
       {importError && (
         <div
