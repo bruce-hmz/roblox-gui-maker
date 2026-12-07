@@ -828,7 +828,7 @@ export function ShirtStudio({
                 value={zoom}
                 aria-label="Zoom"
                 onChange={(e) => setZoom(Number(e.target.value))}
-                className="w-16 accent-[#00a2ff]"
+                className="w-16 accent-primary"
               />
             </div>
           </div>
@@ -1105,7 +1105,7 @@ export function ShirtStudio({
                         type="checkbox"
                         checked={chestStripe}
                         onChange={(e) => setChestStripe(e.target.checked)}
-                        className="accent-[#00a2ff]"
+                        className="accent-primary"
                       />
                       {zh ? "环绕胸口条纹" : "Wrap-around chest stripe"}
                     </label>
@@ -1120,7 +1120,7 @@ export function ShirtStudio({
                         step={0.05}
                         value={sleeveLengthRatio}
                         onChange={(e) => setSleeveLengthRatio(Number(e.target.value))}
-                        className="w-24 accent-[#00a2ff]"
+                        className="w-24 accent-primary"
                       />
                     </div>
                   </div>
@@ -1192,7 +1192,7 @@ export function ShirtStudio({
                   type="checkbox"
                   checked={showUvGuides}
                   onChange={(e) => setShowUvGuides(e.target.checked)}
-                  className="accent-[#00a2ff]"
+                  className="accent-primary"
                 />
                 {zh ? "显示官方 UV 边框" : "Show UV Guides"}
               </label>

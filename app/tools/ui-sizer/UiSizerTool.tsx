@@ -192,7 +192,7 @@ export function UiSizerTool({ locale = "en" }: { locale?: Locale }) {
                 type="checkbox"
                 checked={centerAnchor}
                 onChange={(e) => setCenterAnchor(e.target.checked)}
-                className="accent-[#00a2ff]"
+                className="accent-primary"
               />
               AnchorPoint (0.5, 0.5)
             </label>
@@ -201,7 +201,7 @@ export function UiSizerTool({ locale = "en" }: { locale?: Locale }) {
                 type="checkbox"
                 checked={includeAspect}
                 onChange={(e) => setIncludeAspect(e.target.checked)}
-                className="accent-[#00a2ff]"
+                className="accent-primary"
               />
               UIAspectRatioConstraint ({aspectRatio})
             </label>
@@ -210,7 +210,7 @@ export function UiSizerTool({ locale = "en" }: { locale?: Locale }) {
                 type="checkbox"
                 checked={includeMinMax}
                 onChange={(e) => setIncludeMinMax(e.target.checked)}
-                className="accent-[#00a2ff]"
+                className="accent-primary"
               />
               UISizeConstraint
             </label>

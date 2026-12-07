@@ -510,7 +510,7 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
                   step={0.05}
                   value={darkenBg}
                   onChange={(e) => setDarkenBg(Number(e.target.value))}
-                  className="w-28 accent-[#00a2ff]"
+                  className="w-28 accent-primary"
                 />
               </label>
               <label className="flex items-center justify-between gap-2">
@@ -522,7 +522,7 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
                   step={0.05}
                   value={bgZoom}
                   onChange={(e) => setBgZoom(Number(e.target.value))}
-                  className="w-28 accent-[#00a2ff]"
+                  className="w-28 accent-primary"
                 />
               </label>
             </div>
@@ -533,7 +533,7 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
                   type="checkbox"
                   checked={showSafeZones}
                   onChange={(e) => setShowSafeZones(e.target.checked)}
-                  className="accent-[#00a2ff]"
+                  className="accent-primary"
                 />
                 {zh ? "显示 Discover 遮挡与 1:1 裁切线" : "Show Discover & 1:1 Icon Safe Zones"}
               </label>
@@ -542,7 +542,7 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
                   type="checkbox"
                   checked={sunburst}
                   onChange={(e) => setSunburst(e.target.checked)}
-                  className="accent-[#00a2ff]"
+                  className="accent-primary"
                 />
                 {zh ? "放射射线" : "Sunburst Rays"}
               </label>

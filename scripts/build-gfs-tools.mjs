@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const DEFAULT_SITE_DIR = path.resolve(ROOT, "../my-sites-src/sites/robloxguimaker.app");
-export const GFS_LOGO_SRC = "/_a/rgm-logo.8085f51b7d.png";
+export const GFS_LOGO_SRC = "/_a/rgm-mark-v2.291e05d5a2.svg";
 
 const REACT_LIBS = [
   "https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js",

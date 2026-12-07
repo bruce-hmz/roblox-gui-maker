@@ -37,7 +37,7 @@ export function SiteNav({ locale = "en" }: { locale?: Locale }) {
   return (
     <header className="sticky top-0 z-20 h-14 flex items-center justify-between px-3 sm:px-6 bg-panel/80 backdrop-blur border-b border-line">
       <Link href={zh ? "/zh" : "/"} className="flex items-center gap-2">
-        <span className="grid place-items-center w-9 h-9 rounded-lg bg-white shrink-0 overflow-hidden">
+        <span className="grid place-items-center w-9 h-9 shrink-0">
           <img
             src={getSiteLogoSrc()}
             alt="Roblox GUI Maker"
@@ -47,7 +47,7 @@ export function SiteNav({ locale = "en" }: { locale?: Locale }) {
             className="w-full h-full object-contain"
           />
         </span>
-        <span className="hidden sm:inline font-semibold tracking-tight">
+        <span className="hidden sm:inline rgm-wordmark">
           Roblox<span className="text-ink-dim"> GUI Maker</span>
         </span>
       </Link>

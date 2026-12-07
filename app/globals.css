@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
-/* ===== Nexus Studio System — design tokens (source of truth) =====
+/* ===== Workbench design tokens (source of truth, 2026-12) =====
+   Graphite bench, coin-yellow action, blueprint-cyan annotation.
+   Mirrors my-sites-src/sites/robloxguimaker.app/theme/style.css. Previously: Nexus Studio System.
    Mapped from the Stitch DESIGN.md: dark tonal layering, Electric Blue
    (creation / focus), Roblox Red (destructive only), Mint (success). */
 @theme {
@@ -8,29 +10,29 @@
      The page background is named "page", not "base": a --color-base token
      makes Tailwind's `text-base` resolve to this colour instead of the 1rem
      font size, which turned `md:text-base` copy invisible on desktop. */
-  --color-page: #0c0e17;
-  --color-surface: #11131c;
-  --color-panel: #191b24;
-  --color-panel-raised: #1d1f29;
-  --color-input: #242836;
-  --color-raised: #282933;
-  --color-raised-hi: #32343e;
+  --color-page: #131418;
+  --color-surface: #131418;
+  --color-panel: #1b1d23;
+  --color-panel-raised: #1b1d23;
+  --color-input: #24262e;
+  --color-raised: #24262e;
+  --color-raised-hi: #2e3139;
 
   /* lines */
-  --color-line: #2d313f;
-  --color-line-soft: #3f4852;
+  --color-line: #2e3139;
+  --color-line-soft: #3c404b;
 
   /* ink */
-  --color-ink: #e1e1ef;
-  --color-ink-dim: #bec7d4;
-  --color-ink-mute: #89919d;
+  --color-ink: #eceae4;
+  --color-ink-dim: #c9c7c0;
+  --color-ink-mute: #9a9ca5;
 
   /* accents */
-  --color-focus: #99cbff; /* Electric Blue — selection / focus */
-  --color-primary: #00a2ff; /* vivid blue — solid actions */
-  --color-on-primary: #001d34;
-  --color-danger: #c50005; /* Roblox Red — destructive only */
-  --color-success: #4cddb1; /* Mint — success / publish */
+  --color-focus: #4cc9f0; /* Blueprint cyan — selection / focus / annotation */
+  --color-primary: #ffc83d; /* Coin yellow — the one primary action */
+  --color-on-primary: #1a1405;
+  --color-danger: #e5484d; /* red — destructive only */
+  --color-success: #34d17a; /* green — success / publish */
 
   --radius-sm: 0.25rem;
   --radius-md: 0.5rem;
@@ -39,6 +41,7 @@
 }
 
 @theme inline {
+  --font-display: "Bricolage Grotesque", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
@@ -125,4 +128,19 @@
   .badge-marquee-track {
     animation: none;
   }
+}
+
+/* Workbench display type: headings + wordmark (fonts self-hosted on the GFS site) */
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+  }
+}
+@utility rgm-wordmark {
+  font-family: var(--font-display);
+  font-weight: 800;
+  letter-spacing: -0.01em;
 }

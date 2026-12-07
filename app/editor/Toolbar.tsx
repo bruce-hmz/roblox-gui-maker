@@ -80,7 +80,7 @@ export const Toolbar = memo(function Toolbar({
     <header className="relative h-12 shrink-0 flex items-center justify-between px-4 bg-panel border-b border-line select-none">
       <div className="flex shrink-0 items-center gap-2 xl:gap-3">
         <Link href="/" className="flex items-center gap-2 hover:opacity-90 transition-opacity">
-          <span className="grid place-items-center w-9 h-9 rounded-lg bg-white shrink-0 overflow-hidden">
+          <span className="grid place-items-center w-9 h-9 shrink-0">
             <img
               src={getSiteLogoSrc()}
               alt="Roblox GUI Maker"
@@ -90,7 +90,7 @@ export const Toolbar = memo(function Toolbar({
               className="w-full h-full object-contain"
             />
           </span>
-          <span className="hidden font-semibold tracking-tight xl:inline">
+          <span className="hidden rgm-wordmark xl:inline">
             Roblox<span className="text-ink-dim"> GUI Maker</span>
           </span>
         </Link>

@@ -1362,7 +1362,7 @@ export function Editor({
       <div className="flex min-h-[75vh] flex-col gap-4 px-4 py-5 md:hidden">
         <div className="flex items-center justify-between gap-2">
           <Link href="/" className="flex items-center gap-2">
-            <span className="grid h-8 w-8 place-items-center overflow-hidden rounded-lg bg-white">
+            <span className="grid h-8 w-8 place-items-center">
               <img
                 src={getSiteLogoSrc()}
                 alt="Roblox GUI Maker"
@@ -1372,7 +1372,7 @@ export function Editor({
                 className="h-full w-full object-contain"
               />
             </span>
-            <span className="text-sm font-semibold text-ink">Roblox GUI Editor</span>
+            <span className="text-sm rgm-wordmark text-ink">Roblox GUI Editor</span>
           </Link>
           <div className="flex items-center gap-1 rounded-md bg-input p-1 text-xs">
             <button
