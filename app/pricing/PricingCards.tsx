@@ -11,6 +11,9 @@ import { trackEvent } from "../lib/track";
 
 export function PricingCards({ locale = "en" }: { locale?: Locale }) {
   const zh = locale === "zh";
+  const isGfs = process.env.NEXT_PUBLIC_GFS_RUNTIME === "1";
+  const starterPrice = isGfs ? "USD 4.90" : PRICING_PLANS.starter_rbxmx.priceDisplay;
+  const allAccessPrice = isGfs ? "USD 14.90" : PRICING_PLANS.pro_all_access.priceDisplay;
   const [starterKitSlug, setStarterKitSlug] = useState<string>(KITS[0]!.slug);
   const [loadingPlan, setLoadingPlan] = useState<ProPlanId | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
@@ -103,18 +106,37 @@ export function PricingCards({ locale = "en" }: { locale?: Locale }) {
             <li className="flex items-start gap-2.5">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
               <span>
-                {zh
-                  ? "免费 AI GUI 生成额度（每小时 3 次 / 每天 5 次）与离线 Studio 插件同步"
-                  : "Free AI GUI quota (3/hr & 5/day) + Offline Studio Plugin JSON sync"}
+                {isGfs
+                  ? zh
+                    ? "每天 1 次免登 AI 生成（Google 登录立刻再送 5 次）+ 离线 Studio 插件 JSON"
+                    : "1 free AI run/day (+5 instant bonus on Google Sign-In) + Offline Studio Plugin JSON"
+                  : zh
+                    ? "免费 AI GUI 生成额度（每小时 3 次 / 每天 5 次）与离线 Studio 插件同步"
+                    : "Free AI GUI quota (3/hr & 5/day) + Offline Studio Plugin JSON sync"}
               </span>
             </li>
           </ul>
           <Link
             href="/editor"
+            data-rgm-free-editor-cta="1"
             className="mt-6 inline-flex items-center justify-center rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-semibold text-ink transition hover:border-focus"
           >
             {zh ? "打开免费编辑器 →" : "Open Free Editor →"}
           </Link>
+          {isGfs && (
+            <button
+              type="button"
+              data-rgm-injected="pricing-login"
+              onClick={() => {
+                const gf = (window as { GF?: { login?: () => void } }).GF;
+                if (gf && typeof gf.login === "function") gf.login();
+                else window.location.assign("/pricing");
+              }}
+              className="mt-2.5 inline-flex items-center justify-center rounded-xl border border-focus/50 bg-panel-raised px-4 py-2 text-xs font-semibold text-focus transition hover:bg-focus/15"
+            >
+              {zh ? "Google 一键登录领 5 次免费 AI" : "Sign in with Google (+5 Free AI Runs)"}
+            </button>
+          )}
         </div>
 
         {/* Starter Tier */}
@@ -127,7 +149,7 @@ export function PricingCards({ locale = "en" }: { locale?: Locale }) {
           </p>
           <div className="mt-4 flex items-baseline gap-1.5">
             <span className="text-3xl font-extrabold text-ink">
-              {PRICING_PLANS.starter_rbxmx.priceDisplay}
+              {starterPrice}
             </span>
             <span className="text-xs text-ink-mute">
               {zh ? "买断" : "once"}
@@ -137,17 +159,25 @@ export function PricingCards({ locale = "en" }: { locale?: Locale }) {
             <li className="flex items-start gap-2.5">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
               <span>
-                {zh
-                  ? "含 150 永久 AI 生成积分（叠加每天 5 次免费额度）"
-                  : "150 permanent AI GUI credits included (+ 5 free/day)"}
+                {isGfs
+                  ? zh
+                    ? "含 150 永久积分（100 解锁通行证 + 50 次 AI 生成，叠加每天 1 次免费）"
+                    : "150 credits (100 unlocks pass + 50 AI runs, + 1 free/day)"
+                  : zh
+                    ? "含 150 永久 AI 生成积分（叠加每天 5 次免费额度）"
+                    : "150 permanent AI GUI credits included (+ 5 free/day)"}
               </span>
             </li>
             <li className="flex items-start gap-2.5">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
               <span>
-                {zh
-                  ? "编辑器无限导出原生 Roblox Studio .rbxmx 模型"
-                  : "Unlimited native .rbxmx Studio model exports in /editor"}
+                {isGfs
+                  ? zh
+                    ? "编辑器无限导出 .rbxmx + 一键 Live Studio Sync 同步"
+                    : "Unlimited .rbxmx exports + 1-click Live Studio Sync"
+                  : zh
+                    ? "编辑器无限导出原生 Roblox Studio .rbxmx 模型"
+                    : "Unlimited native .rbxmx Studio model exports in /editor"}
               </span>
             </li>
             <li className="flex items-start gap-2.5">
@@ -194,8 +224,8 @@ export function PricingCards({ locale = "en" }: { locale?: Locale }) {
                 ? "正在跳转 Waffo…"
                 : "Redirecting…"
               : zh
-                ? `购买单套版 (${PRICING_PLANS.starter_rbxmx.priceDisplay})`
-                : `Buy Starter Pass (${PRICING_PLANS.starter_rbxmx.priceDisplay})`}
+                ? `购买单套版 (${starterPrice})`
+                : `Buy Starter Pass (${starterPrice})`}
           </button>
         </div>
 
@@ -213,7 +243,7 @@ export function PricingCards({ locale = "en" }: { locale?: Locale }) {
           </p>
           <div className="mt-4 flex items-baseline gap-1.5">
             <span className="text-3xl font-extrabold text-ink">
-              {PRICING_PLANS.pro_all_access.priceDisplay}
+              {allAccessPrice}
             </span>
             <span className="text-xs text-ink-mute">
               {zh ? "买断" : "once"}
@@ -223,17 +253,25 @@ export function PricingCards({ locale = "en" }: { locale?: Locale }) {
             <li className="flex items-start gap-2.5">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
               <span>
-                {zh
-                  ? "含 450 永久 AI 生成积分（叠加每天 5 次免费额度）"
-                  : "450 permanent AI GUI credits included (+ 5 free/day)"}
+                {isGfs
+                  ? zh
+                    ? "含 450 永久积分（300 解锁全套 + 150 次 AI 生成，叠加每天 1 次免费）"
+                    : "450 credits (300 unlocks all + 150 AI runs, + 1 free/day)"
+                  : zh
+                    ? "含 450 永久 AI 生成积分（叠加每天 5 次免费额度）"
+                    : "450 permanent AI GUI credits included (+ 5 free/day)"}
               </span>
             </li>
             <li className="flex items-start gap-2.5">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
               <span>
-                {zh
-                  ? "编辑器无限导出原生 .rbxmx 实例树与 Studio ZIP"
-                  : "Unlimited native .rbxmx model & Studio ZIP exports"}
+                {isGfs
+                  ? zh
+                    ? "编辑器无限导出 .rbxmx / ZIP + 一键 Live Studio Sync 同步"
+                    : "Unlimited .rbxmx, Studio ZIP + 1-click Live Studio Sync"
+                  : zh
+                    ? "编辑器无限导出原生 .rbxmx 实例树与 Studio ZIP"
+                    : "Unlimited native .rbxmx model & Studio ZIP exports"}
               </span>
             </li>
             <li className="flex items-start gap-2.5">
@@ -264,8 +302,8 @@ export function PricingCards({ locale = "en" }: { locale?: Locale }) {
                 ? "正在跳转 Waffo…"
                 : "Redirecting…"
               : zh
-                ? `解锁全通包 (${PRICING_PLANS.pro_all_access.priceDisplay})`
-                : `Unlock All-Access (${PRICING_PLANS.pro_all_access.priceDisplay})`}
+                ? `解锁全通包 (${allAccessPrice})`
+                : `Unlock All-Access (${allAccessPrice})`}
           </button>
         </div>
       </div>

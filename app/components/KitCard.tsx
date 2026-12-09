@@ -8,7 +8,15 @@ import type { Locale } from "../i18n";
 // A kit card: screenshot of its cover screen (recolored with the kit theme)
 // plus name, theme swatch, and tagline. Used on the kits gallery and the homepage.
 // locale="en" (default) keeps the original English output.
-export function KitCard({ kit, locale = "en" }: { kit: Kit; locale?: Locale }) {
+export function KitCard({
+  kit,
+  locale = "en",
+  priority = false,
+}: {
+  kit: Kit;
+  locale?: Locale;
+  priority?: boolean;
+}) {
   const zh = locale === "zh";
   const coverRole = kit.screens.find((s) => s.template === kit.cover)?.role;
   const theme = getTheme(kit.theme);
@@ -24,6 +32,7 @@ export function KitCard({ kit, locale = "en" }: { kit: Kit; locale?: Locale }) {
             ? `${kit.name}:${coverRole ?? ""}界面预览`
             : `${kit.name}: ${coverRole ?? "cover"} screen preview`
         }
+        priority={priority}
       />
       <div className="p-4 bg-panel">
         <div className="flex items-center justify-between gap-3 mb-1">

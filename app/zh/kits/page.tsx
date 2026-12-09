@@ -76,10 +76,10 @@ export default function KitsPage() {
         </p>
 
         <div className="grid sm:grid-cols-2 gap-5">
-          {KITS.map((k) => {
+          {KITS.map((k, index) => {
             const z = getKitZh(k.slug);
             if (!z) return null;
-            return <KitCard key={z.slug} kit={z} locale="zh" />;
+            return <KitCard key={z.slug} kit={z} locale="zh" priority={index < 2} />;
           })}
         </div>
 

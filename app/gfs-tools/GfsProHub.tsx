@@ -113,9 +113,9 @@ export function GfsProHub({ mode, kitSlug, locale = "en" }: GfsProHubProps) {
 
   return (
     <div className="space-y-6">
-      {/* Account & Unlock Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-panel px-5 py-3.5 text-xs">
-        <div className="flex flex-wrap items-center gap-3">
+      {/* Account & Unlock Bar — stable responsive min-height prevents CLS when async auth resolves */}
+      <div className="rgm-pro-account-bar flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-panel px-5 py-3.5 text-xs">
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
           {snapshot.loggedIn ? (
             <>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1 font-semibold text-focus">
@@ -137,7 +137,7 @@ export function GfsProHub({ mode, kitSlug, locale = "en" }: GfsProHubProps) {
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {!snapshot.loggedIn && (
             <button
               type="button"
@@ -156,6 +156,8 @@ export function GfsProHub({ mode, kitSlug, locale = "en" }: GfsProHubProps) {
           </a>
         </div>
       </div>
+
+      <PricingCards locale={locale} />
 
       {(snapshot.hasAllAccess || snapshot.unlockedKits.length > 0) && (
         <div className="rounded-2xl border border-success/40 bg-panel p-5 space-y-3">
@@ -197,8 +199,6 @@ export function GfsProHub({ mode, kitSlug, locale = "en" }: GfsProHubProps) {
           {downloadMsg && <p className="text-xs text-danger">{downloadMsg}</p>}
         </div>
       )}
-
-      <PricingCards locale={locale} />
 
       <form
         onSubmit={(e) => void handleRestore(e)}

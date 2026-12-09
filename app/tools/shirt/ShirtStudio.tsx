@@ -1197,12 +1197,17 @@ export function ShirtStudio({
                 {zh ? "显示官方 UV 边框" : "Show UV Guides"}
               </label>
             </div>
-            <div className="relative mx-auto max-w-[440px] overflow-hidden rounded-xl border border-line bg-surface canvas-grid">
+            <div
+              style={{ aspectRatio: `${ROBLOX_CLOTHING_WIDTH} / ${ROBLOX_CLOTHING_HEIGHT}` }}
+              className="relative mx-auto max-w-[440px] overflow-hidden rounded-xl border border-line bg-surface canvas-grid"
+            >
               {shirtSheetDataUrl && (
                 <img
                   src={shirtSheetDataUrl}
                   alt="585x559 Roblox classic clothing UV sheet"
-                  className="block w-full h-auto"
+                  width={ROBLOX_CLOTHING_WIDTH}
+                  height={ROBLOX_CLOTHING_HEIGHT}
+                  className="block h-full w-full object-contain"
                 />
               )}
               {showUvGuides && (

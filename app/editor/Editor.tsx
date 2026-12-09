@@ -1359,7 +1359,7 @@ export function Editor({
 
   return (
     <>
-      <div className="flex min-h-[75vh] flex-col gap-4 px-4 py-5 md:hidden">
+      <div className="rgm-editor-mobile flex flex-col gap-4 px-4 py-5 md:hidden">
         <div className="flex items-center justify-between gap-2">
           <Link href="/" className="flex items-center gap-2">
             <span className="grid h-8 w-8 place-items-center">
@@ -1413,37 +1413,72 @@ export function Editor({
           <button
             type="submit"
             disabled={aiRegenerating || !aiPromptInput.trim()}
-            className="shrink-0 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-on-primary disabled:opacity-50"
+            className="w-24 shrink-0 rounded-lg bg-primary px-3 py-2 text-center text-xs font-semibold text-on-primary disabled:opacity-50"
           >
             {aiRegenerating ? "Generating…" : "AI Build"}
           </button>
         </form>
 
-        {aiInfo && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-panel px-3 py-2 text-xs">
-            <span className="font-semibold text-focus">AI · {aiInfo.screenType}</span>
-            {aiInfo.fallbackUsed && (
-              <span className="rounded bg-raised px-1.5 py-0.5 text-[10px] font-medium text-ink-dim">
-                Starter template fallback
+        <div className="flex h-9 shrink-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-line bg-panel px-3 text-xs">
+          {aiRegenerating ? (
+            <span role="status" className="min-w-0 flex-1 truncate font-medium text-focus">
+              Generating your Roblox GUI with AI…
+            </span>
+          ) : aiRegenerateError ? (
+            <>
+              <span
+                role="alert"
+                title={aiRegenerateError}
+                className="min-w-0 flex-1 truncate text-danger"
+              >
+                {aiRegenerateError}
               </span>
-            )}
-            <span className="min-w-0 flex-1 truncate text-ink-mute">&ldquo;{aiInfo.prompt}&rdquo;</span>
-            <button
-              type="button"
-              onClick={() => void regenerateAiScene()}
-              disabled={aiRegenerating}
-              className="rounded border border-line px-2 py-0.5 text-[11px] font-medium text-ink"
-            >
-              Regenerate
-            </button>
-          </div>
-        )}
-
-        {aiRegenerateError && (
-          <p role="alert" className="text-xs text-danger">
-            {aiRegenerateError}
-          </p>
-        )}
+              {aiUpgradeSuggested && (
+                <button
+                  type="button"
+                  onClick={() => setProModalOpen(true)}
+                  className="shrink-0 whitespace-nowrap rounded border border-focus/60 bg-raised px-2 py-0.5 text-[11px] font-semibold text-ink"
+                >
+                  Pro →
+                </button>
+              )}
+            </>
+          ) : aiInfo ? (
+            <>
+              <span className="shrink-0 whitespace-nowrap font-semibold text-focus">
+                AI · {aiInfo.screenType}
+              </span>
+              {aiInfo.fallbackUsed && (
+                <span className="shrink-0 whitespace-nowrap rounded bg-raised px-1.5 py-0.5 text-[10px] font-medium text-ink-dim">
+                  Starter template fallback
+                </span>
+              )}
+              <span className="min-w-0 flex-1 truncate text-ink-mute" title={aiInfo.prompt}>
+                &ldquo;{aiInfo.prompt}&rdquo;
+              </span>
+              <button
+                type="button"
+                onClick={() => void regenerateAiScene()}
+                disabled={aiRegenerating}
+                className="shrink-0 rounded border border-line px-2 py-0.5 text-[11px] font-medium text-ink"
+              >
+                Regenerate
+              </button>
+            </>
+          ) : (
+            <>
+              <span className="min-w-0 flex-1 truncate text-ink-mute">
+                Preview &amp; export clean Luau · full drag canvas on desktop
+              </span>
+              <Link
+                href="/templates"
+                className="shrink-0 whitespace-nowrap text-[11px] font-medium text-focus hover:underline"
+              >
+                13 Templates
+              </Link>
+            </>
+          )}
+        </div>
 
         <div className="mx-auto w-full max-w-md">
           <ScenePreview scene={scene} device={device} />
@@ -1465,20 +1500,20 @@ export function Editor({
           <button
             type="button"
             onClick={() => copyCode("client")}
-            className="rounded-lg bg-primary px-3 py-2.5 text-xs font-semibold text-on-primary transition hover:brightness-110"
+            className="flex h-10 items-center justify-center whitespace-nowrap rounded-lg bg-primary px-3 text-xs font-semibold text-on-primary transition hover:brightness-110"
           >
             {copied === "client" ? "✓ Copied Client Luau!" : "Copy Client Luau"}
           </button>
           <button
             type="button"
             onClick={exportProject}
-            className="rounded-lg border border-line bg-panel px-3 py-2.5 text-xs font-semibold text-ink transition hover:border-focus"
+            className="flex h-10 items-center justify-center whitespace-nowrap rounded-lg border border-line bg-panel px-3 text-xs font-semibold text-ink transition hover:border-focus"
           >
             Save JSON for Desktop
           </button>
           <Link
             href="/templates"
-            className="rounded-lg border border-line bg-panel px-3 py-2 text-center text-xs font-medium text-ink-dim transition hover:text-ink"
+            className="flex h-10 items-center justify-center whitespace-nowrap rounded-lg border border-line bg-panel px-3 text-center text-xs font-medium text-ink-dim transition hover:text-ink"
           >
             Browse Templates
           </Link>
@@ -1486,7 +1521,7 @@ export function Editor({
             type="button"
             onClick={() => void exportRbxmxModel()}
             disabled={exportingRbxmx}
-            className="rounded-lg border border-line bg-panel px-3 py-2 text-xs font-medium text-ink-dim transition hover:border-focus hover:text-ink disabled:opacity-50"
+            className="flex h-10 items-center justify-center whitespace-nowrap rounded-lg border border-line bg-panel px-3 text-xs font-medium text-ink-dim transition hover:border-focus hover:text-ink disabled:opacity-50"
           >
             {exportingRbxmx ? "Exporting…" : "Export .rbxmx (Pro)"}
           </button>
@@ -1494,7 +1529,7 @@ export function Editor({
             type="button"
             onClick={syncSession ? triggerPushStudioSync : openStudioSyncModal}
             disabled={syncPushing}
-            className={`col-span-2 rounded-lg border px-3 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+            className={`col-span-2 flex h-10 items-center justify-center whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition disabled:opacity-50 ${
               syncSession
                 ? "border-success/60 bg-success/15 text-success"
                 : "border-focus/50 bg-panel text-focus hover:border-focus"
@@ -1553,195 +1588,202 @@ export function Editor({
         studioSyncConnected={syncSession !== null}
         studioSyncPushing={syncPushing}
       />
-      {aiPromptOpen && (
-        <div className="shrink-0 border-b border-line bg-panel-raised px-4 py-2 text-xs space-y-1.5">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void generateAiScene(aiPromptInput, aiInfo?.locale ?? "en");
-            }}
-            className="flex items-center gap-2"
-          >
-            <span className="shrink-0 font-semibold text-focus">AI Prompt</span>
-            <input
-              ref={aiPromptInputRef}
-              type="text"
-              value={aiPromptInput}
-              maxLength={EDITOR_AI_MAX_CHARS}
-              onChange={(e) => {
-                setAiPromptInput(e.target.value);
-                if (aiRegenerateError) setAiRegenerateError(null);
-              }}
-              placeholder="Describe a Roblox GUI to generate (e.g. simulator shop with 6 game passes, RPG inventory, horror menu)..."
-              className="min-w-0 flex-1 rounded-md border border-line bg-input px-3 py-1.5 text-xs text-ink placeholder:text-ink-mute focus:border-focus focus:outline-none"
-            />
-            {aiPromptInput.length > 1200 && (
-              <span className="shrink-0 text-[11px] tabular-nums text-ink-mute">
-                {aiPromptInput.length}/{EDITOR_AI_MAX_CHARS}
-              </span>
+      <div className="relative flex-1 min-h-0 flex">
+        {(aiPromptOpen ||
+          aiInfo ||
+          aiRegenerating ||
+          aiRegenerateError) && (
+          <div className="rgm-editor-ai-overlay">
+            {aiPromptOpen && (
+              <div className="rounded-xl border border-line bg-panel-raised px-4 py-2.5 text-xs shadow-xl shadow-black/40 backdrop-blur space-y-1.5">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void generateAiScene(aiPromptInput, aiInfo?.locale ?? "en");
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <span className="shrink-0 font-semibold text-focus">AI Prompt</span>
+                  <input
+                    ref={aiPromptInputRef}
+                    type="text"
+                    value={aiPromptInput}
+                    maxLength={EDITOR_AI_MAX_CHARS}
+                    onChange={(e) => {
+                      setAiPromptInput(e.target.value);
+                      if (aiRegenerateError) setAiRegenerateError(null);
+                    }}
+                    placeholder="Describe a Roblox GUI to generate (e.g. simulator shop with 6 game passes, RPG inventory, horror menu)..."
+                    className="min-w-0 flex-1 rounded-md border border-line bg-input px-3 py-1.5 text-xs text-ink placeholder:text-ink-mute focus:border-focus focus:outline-none"
+                  />
+                  {aiPromptInput.length > 1200 && (
+                    <span className="shrink-0 text-[11px] tabular-nums text-ink-mute">
+                      {aiPromptInput.length}/{EDITOR_AI_MAX_CHARS}
+                    </span>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={aiRegenerating || !aiPromptInput.trim()}
+                    className="shrink-0 rounded-md bg-primary px-3 py-1.5 font-semibold text-on-primary transition hover:brightness-110 disabled:opacity-50"
+                  >
+                    {aiRegenerating ? "Generating…" : "Generate GUI"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAiPromptOpen(false)}
+                    className="rounded-md border border-line px-2.5 py-1.5 text-ink-dim hover:text-ink"
+                  >
+                    Cancel
+                  </button>
+                </form>
+                <div className="flex flex-wrap items-center gap-1.5 pl-16">
+                  <span className="text-[11px] text-ink-mute">Try:</span>
+                  {EDITOR_AI_CHIPS.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      disabled={aiRegenerating}
+                      onClick={() => {
+                        const locale = aiInfo?.locale ?? "en";
+                        trackEvent("ai_prompt_chip_click", { chip, locale });
+                        setAiPromptInput(chip);
+                        setAiRegenerateError(null);
+                        aiPromptInputRef.current?.focus();
+                      }}
+                      className="rounded-full border border-line bg-panel px-2.5 py-0.5 text-[11px] text-ink-dim transition hover:border-focus hover:text-ink disabled:opacity-50"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+                {aiRegenerateError && (
+                  <div className="flex items-center gap-2 pl-16">
+                    <span role="alert" className="text-danger">
+                      {aiRegenerateError}
+                    </span>
+                    {aiUpgradeSuggested && (
+                      <button
+                        type="button"
+                        onClick={() => setProModalOpen(true)}
+                        className="rounded-md border border-focus/60 bg-raised px-2 py-0.5 font-semibold text-ink transition hover:border-focus hover:bg-raised-hi"
+                      >
+                        Unlock 10× AI Quota →
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
-            <button
-              type="submit"
-              disabled={aiRegenerating || !aiPromptInput.trim()}
-              className="shrink-0 rounded-md bg-primary px-3 py-1.5 font-semibold text-on-primary transition hover:brightness-110 disabled:opacity-50"
-            >
-              {aiRegenerating ? "Generating…" : "Generate GUI"}
-            </button>
-            <button
-              type="button"
-              onClick={() => setAiPromptOpen(false)}
-              className="rounded-md border border-line px-2.5 py-1.5 text-ink-dim hover:text-ink"
-            >
-              Cancel
-            </button>
-          </form>
-          <div className="flex flex-wrap items-center gap-1.5 pl-16">
-            <span className="text-[11px] text-ink-mute">Try:</span>
-            {EDITOR_AI_CHIPS.map((chip) => (
-              <button
-                key={chip}
-                type="button"
-                disabled={aiRegenerating}
-                onClick={() => {
-                  const locale = aiInfo?.locale ?? "en";
-                  trackEvent("ai_prompt_chip_click", { chip, locale });
-                  setAiPromptInput(chip);
-                  setAiRegenerateError(null);
-                  aiPromptInputRef.current?.focus();
-                }}
-                className="rounded-full border border-line bg-panel px-2.5 py-0.5 text-[11px] text-ink-dim transition hover:border-focus hover:text-ink disabled:opacity-50"
-              >
-                {chip}
-              </button>
-            ))}
+            {!aiPromptOpen && !aiInfo && (aiRegenerating || aiRegenerateError) && (
+              <div className="flex h-9 shrink-0 items-center gap-3 rounded-lg border border-line bg-panel-raised px-4 text-xs shadow-lg shadow-black/40 backdrop-blur select-none">
+                {aiRegenerating ? (
+                  <span role="status" className="font-medium text-focus">
+                    Generating your Roblox GUI with AI…
+                  </span>
+                ) : (
+                  <>
+                    <span role="alert" className="min-w-0 flex-1 truncate text-danger">
+                      {aiRegenerateError}
+                    </span>
+                    {aiUpgradeSuggested && (
+                      <button
+                        type="button"
+                        onClick={() => setProModalOpen(true)}
+                        className="shrink-0 rounded-md border border-focus/60 bg-raised px-2.5 py-1 font-semibold text-ink transition hover:border-focus hover:bg-raised-hi"
+                      >
+                        Unlock 10× AI Quota →
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setAiPromptOpen(true)}
+                      className="shrink-0 rounded-md border border-line px-2.5 py-1 font-medium text-ink-dim hover:border-focus hover:text-ink"
+                    >
+                      Edit Prompt
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAiRegenerateError(null)}
+                      aria-label="Dismiss error"
+                      className="ml-auto grid h-6 w-6 shrink-0 place-items-center rounded-md text-ink-mute hover:bg-raised hover:text-ink"
+                    >
+                      ×
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+            {aiInfo && (
+              <div className="flex h-9 shrink-0 items-center gap-3 rounded-lg border border-line bg-panel/95 px-4 text-xs shadow-lg shadow-black/40 backdrop-blur select-none">
+                <span className="shrink-0 rounded-full bg-primary/15 px-2.5 py-0.5 font-semibold text-focus">
+                  AI-generated · {aiInfo.screenType}
+                </span>
+                {aiInfo.fallbackUsed && (
+                  <span
+                    className="shrink-0 rounded-full border border-line bg-raised px-2 py-0.5 text-[11px] font-medium text-ink-dim"
+                    title="AI model was busy, so a matching starter template was loaded. Click Regenerate to retry."
+                  >
+                    Starter template fallback
+                  </span>
+                )}
+                <span className="min-w-0 flex-1 truncate text-ink-mute" title={aiInfo.prompt}>
+                  &ldquo;{aiInfo.prompt}&rdquo;
+                </span>
+                {aiRegenerateError && (
+                  <span role="alert" className="text-danger">
+                    {aiRegenerateError}
+                  </span>
+                )}
+                {aiUpgradeSuggested && (
+                  <button
+                    type="button"
+                    onClick={() => setProModalOpen(true)}
+                    className="shrink-0 rounded-md border border-focus/60 bg-raised px-2.5 py-1 font-semibold text-ink transition hover:border-focus hover:bg-raised-hi"
+                  >
+                    Unlock 10× AI Quota →
+                  </button>
+                )}
+                <button
+                  onClick={() => void regenerateAiScene()}
+                  disabled={aiRegenerating}
+                  className="shrink-0 rounded-md border border-line px-2.5 py-1 font-medium text-ink-dim transition hover:border-focus hover:text-ink disabled:opacity-50"
+                >
+                  {aiRegenerating ? "Regenerating…" : "Regenerate"}
+                </button>
+                <button
+                  onClick={() => {
+                    aiInfoRef.current = null;
+                    aiFirstEditFired.current = false;
+                    setAiInfo(null);
+                    setAiRegenerateError(null);
+                    setAiOnboarding(false);
+                  }}
+                  aria-label="Dismiss AI bar"
+                  className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-ink-mute transition hover:bg-raised hover:text-ink"
+                >
+                  ×
+                </button>
+              </div>
+            )}
+            {aiInfo && aiOnboarding && (
+              <div className="flex h-9 shrink-0 items-center gap-3 rounded-lg border border-focus/30 bg-panel/95 px-4 text-xs shadow-lg shadow-black/40 backdrop-blur select-none">
+                <span className="shrink-0 font-semibold text-focus">
+                  {ONBOARDING_COPY[aiInfo.locale].title}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-ink-dim">
+                  {ONBOARDING_COPY[aiInfo.locale].body}
+                </span>
+                <button
+                  onClick={() => setAiOnboarding(false)}
+                  aria-label={ONBOARDING_COPY[aiInfo.locale].dismissLabel}
+                  className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-ink-mute transition hover:bg-raised hover:text-ink"
+                >
+                  ×
+                </button>
+              </div>
+            )}
           </div>
-          {aiRegenerateError && (
-            <div className="flex items-center gap-2 pl-16">
-              <span role="alert" className="text-danger">
-                {aiRegenerateError}
-              </span>
-              {aiUpgradeSuggested && (
-                <button
-                  type="button"
-                  onClick={() => setProModalOpen(true)}
-                  className="rounded-md border border-focus/60 bg-raised px-2 py-0.5 font-semibold text-ink transition hover:border-focus hover:bg-raised-hi"
-                >
-                  Unlock 10× AI Quota →
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-      {!aiPromptOpen && !aiInfo && (aiRegenerating || aiRegenerateError) && (
-        <div className="flex h-9 shrink-0 items-center gap-3 border-b border-line bg-panel-raised px-4 text-xs select-none">
-          {aiRegenerating ? (
-            <span role="status" className="font-medium text-focus">
-              Generating your Roblox GUI with AI…
-            </span>
-          ) : (
-            <>
-              <span role="alert" className="text-danger">
-                {aiRegenerateError}
-              </span>
-              {aiUpgradeSuggested && (
-                <button
-                  type="button"
-                  onClick={() => setProModalOpen(true)}
-                  className="rounded-md border border-focus/60 bg-raised px-2.5 py-1 font-semibold text-ink transition hover:border-focus hover:bg-raised-hi"
-                >
-                  Unlock 10× AI Quota →
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setAiPromptOpen(true)}
-                className="rounded-md border border-line px-2.5 py-1 font-medium text-ink-dim hover:border-focus hover:text-ink"
-              >
-                Edit Prompt
-              </button>
-              <button
-                type="button"
-                onClick={() => setAiRegenerateError(null)}
-                aria-label="Dismiss error"
-                className="ml-auto grid h-6 w-6 place-items-center rounded-md text-ink-mute hover:bg-raised hover:text-ink"
-              >
-                ×
-              </button>
-            </>
-          )}
-        </div>
-      )}
-      {aiInfo && (
-        <div className="flex h-9 shrink-0 items-center gap-3 border-b border-line bg-panel px-4 text-xs select-none">
-          <span className="rounded-full bg-primary/15 px-2.5 py-0.5 font-semibold text-focus">
-            AI-generated · {aiInfo.screenType}
-          </span>
-          {aiInfo.fallbackUsed && (
-            <span
-              className="shrink-0 rounded-full border border-line bg-raised px-2 py-0.5 text-[11px] font-medium text-ink-dim"
-              title="AI model was busy, so a matching starter template was loaded. Click Regenerate to retry."
-            >
-              Starter template fallback
-            </span>
-          )}
-          <span className="min-w-0 flex-1 truncate text-ink-mute" title={aiInfo.prompt}>
-            &ldquo;{aiInfo.prompt}&rdquo;
-          </span>
-          {aiRegenerateError && (
-            <span role="alert" className="text-danger">
-              {aiRegenerateError}
-            </span>
-          )}
-          {aiUpgradeSuggested && (
-            <button
-              type="button"
-              onClick={() => setProModalOpen(true)}
-              className="rounded-md border border-focus/60 bg-raised px-2.5 py-1 font-semibold text-ink transition hover:border-focus hover:bg-raised-hi"
-            >
-              Unlock 10× AI Quota →
-            </button>
-          )}
-          <button
-            onClick={() => void regenerateAiScene()}
-            disabled={aiRegenerating}
-            className="rounded-md border border-line px-2.5 py-1 font-medium text-ink-dim transition hover:border-focus hover:text-ink disabled:opacity-50"
-          >
-            {aiRegenerating ? "Regenerating…" : "Regenerate"}
-          </button>
-          <button
-            onClick={() => {
-              aiInfoRef.current = null;
-              aiFirstEditFired.current = false;
-              setAiInfo(null);
-              setAiRegenerateError(null);
-              setAiOnboarding(false);
-            }}
-            aria-label="Dismiss AI bar"
-            className="grid h-6 w-6 place-items-center rounded-md text-ink-mute transition hover:bg-raised hover:text-ink"
-          >
-            ×
-          </button>
-        </div>
-      )}
-      {aiInfo && aiOnboarding && (
-        <div className="flex h-9 shrink-0 items-center gap-3 border-b border-line bg-primary/10 px-4 text-xs select-none">
-          <span className="shrink-0 font-semibold text-focus">
-            {ONBOARDING_COPY[aiInfo.locale].title}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-ink-dim">
-            {ONBOARDING_COPY[aiInfo.locale].body}
-          </span>
-          <button
-            onClick={() => setAiOnboarding(false)}
-            aria-label={ONBOARDING_COPY[aiInfo.locale].dismissLabel}
-            className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-ink-mute transition hover:bg-raised hover:text-ink"
-          >
-            ×
-          </button>
-        </div>
-      )}
-      <div className="flex-1 min-h-0 flex">
+        )}
         <Palette
           onAdd={addNode}
           onApply={applyDecorator}
