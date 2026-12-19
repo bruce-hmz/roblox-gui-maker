@@ -35,7 +35,7 @@ const PRICING_FAQS = [
   },
   {
     q: "Is this a recurring subscription or a one-time payment?",
-    a: "Both Studio Passes are one-time buyouts processed securely by Waffo (USD 9.90 for Studio .rbxmx + 1 UI Kit Pass, or USD 19.90 for All-Access including all 6 kits and all 48 icons). There are zero monthly fees or auto-renewals.",
+    a: "Both Studio Passes are one-time credit pack buyouts processed securely by Waffo (USD 4.90 Starter Pack with 150 permanent credits for Clean 2K HD AI assets, .rbxmx + Live Studio Sync, or 1 UI Kit; or USD 14.90 All-Access with 450 credits including all 6 kits and all 48 icons). There are zero monthly fees or auto-renewals.",
   },
   {
     q: "How do I restore my Pro Pass if I clear browser cookies or switch computers?",
@@ -158,7 +158,7 @@ export default function PricingPage() {
               <tbody className="divide-y divide-line text-ink-dim">
                 <tr className="bg-primary/5">
                   <td className="px-4 py-2.5 font-semibold text-ink">Roblox GUI Maker Starter / All-Access</td>
-                  <td className="px-4 py-2.5 font-semibold text-focus">USD 9.90 – 19.90 once</td>
+                  <td className="px-4 py-2.5 font-semibold text-focus">USD 4.90 – 14.90 once</td>
                   <td className="px-4 py-2.5 text-ink">Included (instant XML export + 6 UI Kits)</td>
                   <td className="px-4 py-2.5">Unlimited commercial games</td>
                 </tr>

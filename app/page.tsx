@@ -146,7 +146,7 @@ const FAQS = [
     question:
       "Are there any usage limits, daily caps, or export limits on the free plan?",
     answer:
-      "Manual visual editing, all 13 starter templates, all 6 interactive 5-screen Game UI Kit previews, and Client/Server Luau, JSON, ZIP, offline Studio plugin JSON, and single 512×512 Gamepass icon exports are unlimited and free with no account required. The optional free AI prompt-to-GUI generator has a fair-use quota of up to 3 prompts per hour and 5 prompts per day without signing up. Optional Studio Pro Passes (USD 9.90 or USD 19.90 one-time buyout, zero recurring subscription) unlock native .rbxmx Studio model exports and full multi-screen kit bundles.",
+      "Manual visual editing, all 13 starter templates, all 6 interactive 5-screen Game UI Kit previews, Client/Server Luau, JSON/ZIP, offline Studio plugin JSON, and vector badge icon exports are free with no account required. AI UI Art, AI 3D Gamepass Icons, and AI Game Thumbnails offer free daily watermarked previews (Made with robloxguimaker.app); permanent credit packs (USD 4.90 for 150 credits or USD 14.90 for 450 credits, zero recurring subscription) unlock clean watermark-free 2K HD PNG exports, native .rbxmx exports, Live Sync, and full multi-screen kit bundles.",
   },
   {
     question:

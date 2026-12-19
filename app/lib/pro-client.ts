@@ -55,9 +55,22 @@ export function clearClientProStatus(): void {
   }
 }
 
+export type PurchasePurpose = "kit_unlock" | "credits_only";
+
+export interface LivePlanPricing {
+  priceDisplay: string;
+  priceCents: number;
+  credits: number;
+}
+
+export async function fetchLivePlanPricing(): Promise<Partial<Record<ProPlanId, LivePlanPricing>>> {
+  return {};
+}
+
 export async function startProCheckout(options: {
   plan: ProPlanId;
   kitSlug?: string;
+  purpose?: PurchasePurpose;
   returnPath: string;
   locale?: "en" | "zh";
 }): Promise<{ ok: true; checkoutUrl: string } | { ok: false; message: string }> {

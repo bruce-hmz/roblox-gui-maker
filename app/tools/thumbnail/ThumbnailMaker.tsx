@@ -2,9 +2,21 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Download, Eye, Image as ImageIcon, Layers, Sparkles, Upload } from "lucide-react";
+import { Download, Eye, Image as ImageIcon, Layers, Sparkles, Upload, Wand2 } from "lucide-react";
+import { GfsAccountBar, useGfsAccount } from "../../components/GfsAccountBar";
 import { ProUpgradeModal } from "../../components/ProUpgradeModal";
 import { normalizeRobloxAssetId, resolveThumbnail } from "../../editor/image-assets";
+import {
+  CLEAN_HD_CREDIT_COST,
+  RGM_BRAND_WATERMARK,
+  drawCornerWatermark,
+  formatAiProgressLabel,
+  parseGfsAiError,
+  runGfsAiImage,
+  uploadImageSourceForAiEdit,
+  downloadRemotePng,
+} from "../../gfs-tools/gfs-art";
+import { getGF } from "../../gfs-tools/gfs-global";
 import type { Locale } from "../../i18n";
 import { trackEvent } from "../../lib/track";
 import {
@@ -39,9 +51,46 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+type ThumbAiStyle =
+  | "simulator-vibrant"
+  | "anime-action"
+  | "rpg-fantasy"
+  | "horror-dark"
+  | "tycoon-base"
+  | "sci-fi-neon";
+
+const THUMB_AI_STYLES: Array<{ value: ThumbAiStyle; en: string; zh: string }> = [
+  { value: "simulator-vibrant", en: "3D Simulator Blocky", zh: "3D 模拟器鲜亮" },
+  { value: "anime-action", en: "Anime Action VFX", zh: "二次元战斗特效" },
+  { value: "rpg-fantasy", en: "Epic RPG Dungeon", zh: "史诗奇幻副本" },
+  { value: "horror-dark", en: "Dark Doors / Horror", zh: "暗黑恐怖氛围" },
+  { value: "tycoon-base", en: "Tycoon Base Upgrade", zh: "大亨基地扩建" },
+  { value: "sci-fi-neon", en: "Cyber Neon Arena", zh: "科幻霓虹竞技" },
+];
+
 export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
   const zh = locale === "zh";
   const initial = THUMBNAIL_PRESETS[0]!;
+  const account = useGfsAccount();
+
+  const [aiScenePrompt, setAiScenePrompt] = useState(
+    "Roblox stylized pets racing through a glowing rainbow sky island with floating coin chests"
+  );
+  const [aiStyle, setAiStyle] = useState<ThumbAiStyle>("simulator-vibrant");
+  const [aiComposition, setAiComposition] = useState<"backdrop" | "poster">("backdrop");
+  const [aiBusy, setAiBusy] = useState<"preview" | "hd" | null>(null);
+  const [aiStatusText, setAiStatusText] = useState<string | null>(null);
+  const [aiError, setAiError] = useState<{
+    message: string;
+    needsLogin?: boolean;
+    needsCredits?: boolean;
+  } | null>(null);
+  const [bgSourceKind, setBgSourceKind] = useState<"local" | "ai_preview" | "ai_hd">("local");
+  const [aiPreviewUrl, setAiPreviewUrl] = useState<string | null>(null);
+  const [aiHdUrl, setAiHdUrl] = useState<string | null>(null);
+  const [upgradePurpose, setUpgradePurpose] = useState<"credits_only" | "kit_unlock">(
+    "credits_only"
+  );
 
   const [presetId, setPresetId] = useState(initial.id);
   const [bgStart, setBgStart] = useState(initial.bgStart);
@@ -81,6 +130,9 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
     setAssetError(null);
     try {
       const dataUrl = await readFileAsDataUrl(file);
+      setBgSourceKind("local");
+      setAiPreviewUrl(null);
+      setAiHdUrl(null);
       setBgImageDataUrl(dataUrl);
     } catch {
       setAssetError(
@@ -107,11 +159,121 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
         );
         return;
       }
+      setBgSourceKind("local");
+      setAiPreviewUrl(null);
+      setAiHdUrl(null);
       setBgImageDataUrl(imageUrl);
     } catch {
       setAssetError(zh ? "加载 Roblox 素材失败。" : "Failed to fetch Roblox asset preview.");
     } finally {
       setLoadingAsset(false);
+    }
+  }
+
+  async function handleGenerateAiThumbnailPreview() {
+    if (aiBusy) return;
+    const cleanScene = aiScenePrompt.trim();
+    if (!cleanScene) {
+      setAiError({
+        message: zh
+          ? "请先输入封面画面描述，例如：Glowing anime sword arena with lightning."
+          : "Enter a scene description first.",
+      });
+      return;
+    }
+    setAiBusy("preview");
+    setAiError(null);
+    setAiStatusText(
+      zh ? "正在用 Kie.ai 生成 16:9 免费带水印预览…" : "Generating free 16:9 watermarked preview via Kie.ai…"
+    );
+    trackEvent("ai_thumbnail_preview_start", { style: aiStyle, composition: aiComposition });
+    try {
+      const url = await runGfsAiImage({
+        toolKey: "thumbnail-maker",
+        inputs: {
+          style: aiStyle,
+          composition: aiComposition,
+          title: `${headlineTop} ${headlineBottom}`.trim().slice(0, 40),
+          scene: cleanScene.slice(0, 200),
+        },
+        onProgress: (job) => setAiStatusText(formatAiProgressLabel(job, locale)),
+      });
+      setAiPreviewUrl(url);
+      setAiHdUrl(null);
+      setBgImageDataUrl(url);
+      setBgSourceKind("ai_preview");
+      setDarkenBg(aiComposition === "poster" ? 0.08 : 0.28);
+      setSunburst(false);
+      setAiStatusText(
+        zh
+          ? "AI 预览已载入画布（带 Made with 水印）！可继续微调标题并花 10 积分解锁纯净 2K 封面。"
+          : "AI preview loaded on canvas (watermarked)! Customize text or unlock Clean 2K HD (10 cr)."
+      );
+      await account.refresh();
+    } catch (err) {
+      const parsed = parseGfsAiError(err, locale);
+      setAiError({
+        message: parsed.message,
+        needsLogin: parsed.needsLogin,
+        needsCredits: parsed.needsCredits,
+      });
+      setAiStatusText(null);
+    } finally {
+      setAiBusy(null);
+    }
+  }
+
+  async function handleUnlockCleanThumbnailHd() {
+    if (aiBusy) return;
+    const snap = await account.refresh();
+    if (snap.credits < CLEAN_HD_CREDIT_COST) {
+      setUpgradePurpose("credits_only");
+      setUpgradeOpen(true);
+      return;
+    }
+    const cleanScene = aiScenePrompt.trim();
+    if (!cleanScene && !aiPreviewUrl) return;
+    setAiBusy("hd");
+    setAiError(null);
+    setAiStatusText(
+      zh ? "正在清理水印并导出 2K 高清封面（10 积分）…" : "Rendering clean watermark-free 2K HD thumbnail (10 cr)…"
+    );
+    trackEvent("ai_thumbnail_hd_unlock", { style: aiStyle, hasPreview: Boolean(aiPreviewUrl) });
+    try {
+      const source = aiPreviewUrl
+        ? [await uploadImageSourceForAiEdit(aiPreviewUrl, "thumb-preview.png")]
+        : undefined;
+      const hdUrl = await runGfsAiImage({
+        toolKey: "thumbnail-maker-hd",
+        inputs: {
+          style: aiStyle,
+          composition: aiComposition,
+          title: `${headlineTop} ${headlineBottom}`.trim().slice(0, 40),
+          scene: (cleanScene || "Roblox game promotional key art scene").slice(0, 200),
+          ...(source ? { source } : {}),
+        },
+        onProgress: (job) => setAiStatusText(formatAiProgressLabel(job, locale)),
+      });
+      setAiHdUrl(hdUrl);
+      setBgImageDataUrl(hdUrl);
+      setBgSourceKind("ai_hd");
+      setAiStatusText(
+        zh
+          ? "去水印 2K 高清封面已解锁！现在可直接导出纯净 1920×1080 封面与 512×512 游戏图标。"
+          : "Watermark-free 2K HD unlocked! Export clean 1920×1080 & 512×512 PNGs below."
+      );
+      await account.refresh();
+    } catch (err) {
+      const parsed = parseGfsAiError(err, locale);
+      if (parsed.needsCredits) {
+        setUpgradePurpose("credits_only");
+        setUpgradeOpen(true);
+      } else {
+        setAiError({ message: parsed.message, needsLogin: parsed.needsLogin });
+      }
+      setAiStatusText(null);
+    } finally {
+      setAiBusy(null);
     }
   }
 
@@ -253,6 +415,11 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
       }
       ctx.restore();
 
+      // Full-poster headline can be suppressed when AI poster fills composition and title fields are cleared
+      if (bgSourceKind === "ai_preview") {
+        drawCornerWatermark(ctx, THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT, RGM_BRAND_WATERMARK);
+      }
+
       const fullUrl = canvas.toDataURL("image/png");
       if (cancelled) return;
       setPreview16x9Url(fullUrl);
@@ -275,6 +442,9 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
           GAME_ICON_SIZE,
           GAME_ICON_SIZE
         );
+        if (bgSourceKind === "ai_preview") {
+          drawCornerWatermark(ictx, GAME_ICON_SIZE, GAME_ICON_SIZE, RGM_BRAND_WATERMARK);
+        }
         if (!cancelled) setPreviewIconUrl(iconCanvas.toDataURL("image/png"));
       }
     }
@@ -294,6 +464,8 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
     darkenBg,
     bgZoom,
     bgImageDataUrl,
+    bgSourceKind,
+    aiComposition,
   ]);
 
   function exportPng(variant: "1920x1080" | "512x512") {
@@ -310,7 +482,173 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
 
   return (
     <>
-      <div className="space-y-8">
+      <div className="space-y-6">
+        <GfsAccountBar
+          locale={locale}
+          onBuyCredits={() => {
+            setUpgradePurpose("credits_only");
+            setUpgradeOpen(true);
+          }}
+          freeQuotaNote={
+            zh
+              ? "AI GFX 封面每日 2 次免费带水印预览 · 10 积分解锁去水印 1920×1080 封面与 512×512 图标"
+              : "2 free watermarked AI GFX previews/day · 10 cr unlocks Clean 2K HD 16:9 + 1:1 Icon"
+          }
+        />
+
+        {/* Kie.ai GFX Cover Studio */}
+        <section className="rounded-2xl border border-focus/40 bg-panel p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-ink flex items-center gap-2">
+                <Wand2 className="h-4 w-4 text-focus" />
+                {zh ? "AI 游戏宣传封面 / GFX 原画生成（Kie.ai 16:9）" : "AI Game Cover & GFX Studio (Kie.ai 16:9)"}
+              </h2>
+              <p className="text-xs text-ink-dim mt-0.5">
+                {zh
+                  ? "直接生成游戏宣传底图并叠加安全区与主标题；免费预览带 Made with 水印，去水印高清导出仅 10 积分。"
+                  : "Generate custom 16:9 GFX cover art behind your title overlay. Free previews include the brand watermark; Clean 2K HD is 10 credits."}
+              </p>
+            </div>
+            <span className="rounded-full bg-primary/15 px-3 py-1 text-[11px] font-semibold text-focus">
+              {bgSourceKind === "ai_hd"
+                ? zh
+                  ? "已解锁纯净 2K 无水印"
+                  : "Clean 2K HD Unlocked"
+                : bgSourceKind === "ai_preview"
+                  ? zh
+                    ? "当前画布：AI 水印预览版"
+                    : "Canvas: Watermarked Preview"
+                  : zh
+                    ? "2 次免费预览/天"
+                    : "2 free previews/day"}
+            </span>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-12">
+            <div className="md:col-span-6">
+              <label htmlFor="thumb-ai-scene" className="block text-xs font-medium text-ink-dim mb-1">
+                {zh ? "画面场景描述（英文效果更佳，限 200 字）" : "Scene Description (max 200 chars)"}
+              </label>
+              <input
+                id="thumb-ai-scene"
+                type="text"
+                maxLength={200}
+                value={aiScenePrompt}
+                onChange={(e) => setAiScenePrompt(e.target.value)}
+                placeholder="Anime samurai arena with purple lightning portal and treasure chest"
+                className="w-full rounded-lg border border-line bg-input px-3 py-2 text-sm text-ink focus:border-focus focus:outline-none"
+              />
+            </div>
+            <div className="md:col-span-3">
+              <label htmlFor="thumb-ai-style" className="block text-xs font-medium text-ink-dim mb-1">
+                {zh ? "封面画风" : "Cover Style"}
+              </label>
+              <select
+                id="thumb-ai-style"
+                value={aiStyle}
+                onChange={(e) => setAiStyle(e.target.value as ThumbAiStyle)}
+                className="w-full rounded-lg border border-line bg-input px-3 py-2 text-sm text-ink focus:border-focus focus:outline-none"
+              >
+                {THUMB_AI_STYLES.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {zh ? opt.zh : opt.en}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="md:col-span-3">
+              <label htmlFor="thumb-ai-comp" className="block text-xs font-medium text-ink-dim mb-1">
+                {zh ? "构图模式" : "Layout Mode"}
+              </label>
+              <select
+                id="thumb-ai-comp"
+                value={aiComposition}
+                onChange={(e) => setAiComposition(e.target.value as "backdrop" | "poster")}
+                className="w-full rounded-lg border border-line bg-input px-3 py-2 text-sm text-ink focus:border-focus focus:outline-none"
+              >
+                <option value="backdrop">
+                  {zh ? "纯净场景底图 + 本站文字排版" : "Clean Scenic Backdrop + Studio Text"}
+                </option>
+                <option value="poster">
+                  {zh ? "完整海报原画（可清空下方副标题）" : "Full AI Key-Art Poster"}
+                </option>
+              </select>
+            </div>
+          </div>
+
+          {aiStatusText && (
+            <div className="rounded-xl border border-focus/40 bg-surface px-3.5 py-2 text-xs text-focus">
+              {aiStatusText}
+            </div>
+          )}
+
+          {aiError && (
+            <div
+              role="alert"
+              className="rounded-xl border border-danger/40 bg-danger/10 px-3.5 py-2 text-xs text-danger flex flex-wrap items-center justify-between gap-2"
+            >
+              <span>{aiError.message}</span>
+              <div className="flex gap-2">
+                {aiError.needsLogin && (
+                  <button
+                    type="button"
+                    onClick={() => void getGF()?.login?.()}
+                    className="rounded-lg bg-primary px-3 py-1 font-semibold text-on-primary"
+                  >
+                    {zh ? "Google 登录 (+5 积分)" : "Sign in (+5 cr)"}
+                  </button>
+                )}
+                {aiError.needsCredits && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUpgradePurpose("credits_only");
+                      setUpgradeOpen(true);
+                    }}
+                    className="rounded-lg bg-primary px-3 py-1 font-semibold text-on-primary"
+                  >
+                    {zh ? "购买 $4.90 起步包 (150 积分)" : "Buy Starter Pack ($4.90)"}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2.5">
+            <button
+              type="button"
+              onClick={() => void handleGenerateAiThumbnailPreview()}
+              disabled={aiBusy !== null}
+              className="inline-flex items-center gap-2 rounded-xl border border-focus bg-raised px-4 py-2.5 text-xs font-semibold text-ink hover:brightness-110 transition disabled:opacity-50"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-focus" />
+              {aiBusy === "preview"
+                ? zh
+                  ? "正在生成 16:9 预览…"
+                  : "Rendering 16:9 Preview…"
+                : zh
+                  ? "免费生成 16:9 水印预览图 (2次/天)"
+                  : "Generate Free 16:9 Preview (2/day)"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleUnlockCleanThumbnailHd()}
+              disabled={aiBusy !== null}
+              className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-on-primary hover:brightness-110 transition disabled:opacity-50"
+            >
+              <Wand2 className="h-3.5 w-3.5" />
+              {aiBusy === "hd"
+                ? zh
+                  ? "正在解锁 2K 无水印…"
+                  : "Unlocking Clean 2K…"
+                : zh
+                  ? `解锁去水印 2K 高清 1920×1080 (${CLEAN_HD_CREDIT_COST} 积分)`
+                  : `Unlock Clean 2K HD 16:9 (${CLEAN_HD_CREDIT_COST} cr)`}
+            </button>
+          </div>
+        </section>
+
         {/* Preset Selector */}
         <section className="rounded-2xl border border-line bg-panel p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
@@ -456,7 +794,12 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
                 {bgImageDataUrl && (
                   <button
                     type="button"
-                    onClick={() => setBgImageDataUrl(null)}
+                    onClick={() => {
+                      setBgImageDataUrl(null);
+                      setBgSourceKind("local");
+                      setAiPreviewUrl(null);
+                      setAiHdUrl(null);
+                    }}
                     className="text-[11px] text-ink-mute hover:text-ink underline"
                   >
                     {zh ? "移除底图" : "Remove"}
@@ -549,24 +892,84 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
             </div>
 
             <div className="flex flex-wrap gap-2.5 pt-2 border-t border-line">
-              <button
-                type="button"
-                onClick={() => exportPng("1920x1080")}
-                disabled={!preview16x9Url}
-                className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary hover:brightness-110 transition disabled:opacity-50"
-              >
-                <Download className="h-4 w-4" />
-                {zh ? "导出 1920×1080 封面 PNG" : "Export 1920×1080 PNG"}
-              </button>
-              <button
-                type="button"
-                onClick={() => exportPng("512x512")}
-                disabled={!previewIconUrl}
-                className="inline-flex items-center gap-2 rounded-xl border border-focus/60 bg-raised px-4 py-2.5 text-xs font-semibold text-ink hover:border-focus transition disabled:opacity-50"
-              >
-                <Download className="h-3.5 w-3.5 text-focus" />
-                {zh ? "导出居中 512×512 游戏图标" : "Export 512×512 Game Icon"}
-              </button>
+              {bgSourceKind === "ai_preview" ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void handleUnlockCleanThumbnailHd()}
+                    disabled={aiBusy !== null}
+                    className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary hover:brightness-110 transition disabled:opacity-50"
+                  >
+                    <Wand2 className="h-4 w-4" />
+                    {zh
+                      ? `解锁去水印 2K 封面 + 图标 (${CLEAN_HD_CREDIT_COST} 积分)`
+                      : `Unlock Clean 2K HD 16:9 + Icon (${CLEAN_HD_CREDIT_COST} cr)`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportPng("1920x1080")}
+                    disabled={!preview16x9Url}
+                    className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs font-semibold text-ink hover:border-focus transition disabled:opacity-50"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    {zh ? "免费下载水印预览 16:9 PNG" : "Free Watermarked 16:9 PNG"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportPng("512x512")}
+                    disabled={!previewIconUrl}
+                    className="inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs font-semibold text-ink hover:border-focus transition disabled:opacity-50"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    {zh ? "水印版 512×512 图标" : "Watermarked 512×512"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => exportPng("1920x1080")}
+                    disabled={!preview16x9Url}
+                    className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary hover:brightness-110 transition disabled:opacity-50"
+                  >
+                    <Download className="h-4 w-4" />
+                    {bgSourceKind === "ai_hd"
+                      ? zh
+                        ? "下载去水印 1920×1080 高清封面"
+                        : "Download Clean 1920×1080 PNG"
+                      : zh
+                        ? "导出 1920×1080 封面 PNG"
+                        : "Export 1920×1080 PNG"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportPng("512x512")}
+                    disabled={!previewIconUrl}
+                    className="inline-flex items-center gap-2 rounded-xl border border-focus/60 bg-raised px-4 py-2.5 text-xs font-semibold text-ink hover:border-focus transition disabled:opacity-50"
+                  >
+                    <Download className="h-3.5 w-3.5 text-focus" />
+                    {zh ? "导出居中 512×512 游戏图标" : "Export 512×512 Game Icon"}
+                  </button>
+                  {aiHdUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void downloadRemotePng(
+                          aiHdUrl,
+                          buildThumbnailFilename(`${headlineTop} ${headlineBottom}`, "1920x1080").replace(
+                            ".png",
+                            "-raw-2k.png"
+                          )
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs font-semibold text-focus hover:border-focus transition"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      {zh ? "下载纯净 AI 原图" : "Download Raw 2K AI Art"}
+                    </button>
+                  )}
+                </>
+              )}
             </div>
           </section>
 
@@ -716,7 +1119,10 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
               <div className="flex flex-wrap gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setUpgradeOpen(true)}
+                  onClick={() => {
+                    setUpgradePurpose("kit_unlock");
+                    setUpgradeOpen(true);
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-on-primary hover:brightness-110 transition"
                 >
                   <Sparkles className="h-3.5 w-3.5" />
@@ -738,10 +1144,16 @@ export function ThumbnailMaker({ locale = "en" }: { locale?: Locale }) {
         open={upgradeOpen}
         onClose={() => setUpgradeOpen(false)}
         contextTitle={
-          zh
-            ? "解锁 Studio .rbxmx、6 套游戏 UI Kit 与 10× AI 额度"
-            : "Unlock Studio .rbxmx, 6 Game UI Kits & 10× AI Quota"
+          upgradePurpose === "credits_only"
+            ? zh
+              ? "购买永久积分包 · 解锁去水印 2K 高清游戏封面（$4.90 起）"
+              : "Get Permanent Credits — Clean 2K Game Thumbnails (From USD 4.90)"
+            : zh
+              ? "解锁 Studio .rbxmx、6 套游戏 UI Kit 与永久 AI 积分"
+              : "Unlock Studio .rbxmx, 6 Game UI Kits & Permanent AI Credits"
         }
+        defaultPlan={upgradePurpose === "credits_only" ? "starter_rbxmx" : "pro_all_access"}
+        purpose={upgradePurpose}
         returnPath={zh ? "/zh/roblox-thumbnail-maker" : "/roblox-thumbnail-maker"}
         locale={locale}
       />

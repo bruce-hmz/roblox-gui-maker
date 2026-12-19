@@ -5,7 +5,12 @@ import { Check, ShieldCheck, Sparkles, X } from "lucide-react";
 import { KITS } from "../editor/kits";
 import type { Locale } from "../i18n";
 import { PRICING_PLANS, type ProPlanId } from "../lib/pro-access";
-import { startProCheckout } from "../lib/pro-client";
+import {
+  fetchLivePlanPricing,
+  startProCheckout,
+  type LivePlanPricing,
+  type PurchasePurpose,
+} from "../lib/pro-client";
 import { trackEvent } from "../lib/track";
 
 export type ProUpgradeModalProps = {
@@ -15,6 +20,7 @@ export type ProUpgradeModalProps = {
   kitSlug?: string;
   kitName?: string;
   defaultPlan?: ProPlanId;
+  purpose?: PurchasePurpose;
   returnPath: string;
   locale?: Locale;
   onContinueFree?: () => void;
@@ -28,6 +34,7 @@ export function ProUpgradeModal({
   kitSlug,
   kitName,
   defaultPlan = "pro_all_access",
+  purpose = "kit_unlock",
   returnPath,
   locale = "en",
   onContinueFree,
@@ -40,6 +47,24 @@ export function ProUpgradeModal({
   );
   const [submitting, setSubmitting] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [livePricing, setLivePricing] = useState<
+    Partial<Record<ProPlanId, LivePlanPricing>>
+  >({});
+
+  useEffect(() => {
+    setSelectedPlan(defaultPlan);
+  }, [defaultPlan, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void fetchLivePlanPricing().then((prices) => {
+      if (active) setLivePricing(prices);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -72,11 +97,21 @@ export function ProUpgradeModal({
 
   if (!open) return null;
 
-  const activeStarterKitSlug = kitSlug ?? chosenKitSlug;
+  const activeStarterKitSlug = purpose === "credits_only" ? undefined : (kitSlug ?? chosenKitSlug);
   const activeStarterKitName =
     kitName ??
     KITS.find((kit) => kit.slug === activeStarterKitSlug)?.name ??
-    activeStarterKitSlug;
+    activeStarterKitSlug ??
+    "Roblox UI Kit";
+  const starterDisplay =
+    livePricing.starter_rbxmx?.priceDisplay ?? PRICING_PLANS.starter_rbxmx.priceDisplay;
+  const starterCredits = livePricing.starter_rbxmx?.credits ?? 150;
+  const allAccessDisplay =
+    livePricing.pro_all_access?.priceDisplay ?? PRICING_PLANS.pro_all_access.priceDisplay;
+  const allAccessCredits = livePricing.pro_all_access?.credits ?? 450;
+  const isFocusedModalExp =
+    typeof document !== "undefined" &&
+    Boolean(document.querySelector('[data-gf-tool="gui-editor"][data-arg="exp_focused_modal"]'));
 
   function dismissModal() {
     const targetKit =
@@ -114,6 +149,7 @@ export function ProUpgradeModal({
       const outcome = await startProCheckout({
         plan: selectedPlan,
         ...(targetKit ? { kitSlug: targetKit } : {}),
+        purpose,
         returnPath,
         locale,
       });
@@ -179,13 +215,13 @@ export function ProUpgradeModal({
           >
             {contextTitle ??
               (zh
-                ? "解锁原生 Roblox Studio .rbxmx 与完整套装导出"
-                : "Unlock Native Studio .rbxmx & Pro UI Kits")}
+                ? "解锁去水印 2K 高清资产、原生 .rbxmx 与 Live Sync"
+                : "Unlock Clean 2K HD Assets, Native .rbxmx & Live Sync")}
           </h2>
           <p className="mt-1.5 text-sm text-ink-dim">
             {zh
-              ? "客户端与服务端 .lua 代码复制下载、单张 512×512 Gamepass 徽章 PNG 永久免费。升级 Pro 即可直接拖入 Roblox Studio 生成完整实例树与整套图标。"
-              : "Client & Server .lua exports and single 512×512 Gamepass PNGs stay 100% free forever. Upgrade once to drag native .rbxmx hierarchies and complete icon packs straight into Roblox Studio."}
+              ? "客户端/服务端 .lua 脚本与带水印预览图永久免费。升级永久积分包即可导出无水印 2K 游戏美术、原生 .rbxmx 实例树与全套 UI 套件。"
+              : "Luau script exports and watermarked previews stay free. Buy permanent credits once (no subscription) to export watermark-free 2K HD artwork, native .rbxmx files, and complete Studio UI Kits."}
           </p>
         </div>
 
@@ -244,50 +280,54 @@ export function ProUpgradeModal({
           >
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-sm font-semibold text-ink">
-                {zh ? "Studio .rbxmx + 单套 Kit" : "Studio .rbxmx + 1 UI Kit"}
+                {zh ? `破冰积分包 · ${starterCredits} 积分` : `Starter Pack · ${starterCredits} Credits`}
               </span>
               <span className="text-lg font-bold text-ink">
-                {PRICING_PLANS.starter_rbxmx.priceDisplay}
+                {starterDisplay}
               </span>
             </div>
             <p className="mt-0.5 text-xs text-ink-mute">
-              {zh ? "一次性付款 · 永久解锁当前浏览器令牌" : "Pay once · no recurring charges"}
+              {zh ? "永久不过期 · 支持免登录结账" : "Permanent credits · Guest checkout ready"}
             </p>
             <ul className="mt-3 space-y-1.5 text-xs text-ink-dim">
               <li className="flex items-start gap-2">
                 <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
                 <span>
                   {zh
-                    ? "含 150 永久 AI 生成积分（叠加每天 5 次免费额度）"
-                    : "150 permanent AI GUI credits included (+ 5 free/day)"}
+                    ? `含 ${starterCredits} 永久积分（约 ${Math.floor(starterCredits / 10)} 张无水印 2K 图标/封面/UI 图）`
+                    : `${starterCredits} permanent credits (up to ${Math.floor(starterCredits / 10)} Clean 2K HD AI assets, 10 cr each)`}
                 </span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
                 <span>
                   {zh
-                    ? "编辑器无限导出原生 .rbxmx 模型文件"
-                    : "Unlimited native .rbxmx exports in /editor"}
+                    ? "支持用积分按需解锁编辑器 .rbxmx + 一键 Live Sync（100 积分）"
+                    : "Unlocks unlimited .rbxmx exports & 1-click Live Studio Sync (100 cr)"}
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
+                <span>
+                  {purpose === "credits_only"
+                    ? zh
+                      ? "积分全部保留在余额，自由用于任意图标 / 封面 / UI 去水印高清导出"
+                      : "Full balance stays in credits for clean Gamepass icons, Thumbnails & UI Art"
+                    : zh
+                      ? `含 1 套 5 界面完整包 (${activeStarterKitName})`
+                      : `1 full 5-screen UI Kit ZIP (${activeStarterKitName})`}
                 </span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
                 <span>
                   {zh
-                    ? `含 1 套 5 界面完整包 (${activeStarterKitName})`
-                    : `1 full 5-screen UI Kit ZIP (${activeStarterKitName})`}
-                </span>
-              </li>
-              <li className="flex items-start gap-2">
-                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
-                <span>
-                  {zh
-                    ? "配套 6 枚 512×512 Gamepass 矢量图标"
-                    : "6 matched 512×512 Gamepass badge icons"}
+                    ? "无自动续费 · 免费通道叠加每日体验"
+                    : "Zero subscription · Combines with free daily previews"}
                 </span>
               </li>
             </ul>
-            {!kitSlug && selectedPlan === "starter_rbxmx" && (
+            {purpose !== "credits_only" && !kitSlug && selectedPlan === "starter_rbxmx" && (
               <div
                 className="mt-3 pt-3 border-t border-line"
                 onClick={(event) => event.stopPropagation()}
@@ -333,30 +373,30 @@ export function ProUpgradeModal({
             </span>
             <div className="flex items-baseline justify-between gap-2">
               <span className="text-sm font-semibold text-ink">
-                {zh ? "All-Access 全通包" : "All-Access Studio Pro"}
+                {zh ? `All-Access 全通包 · ${allAccessCredits} 积分` : `All-Access Studio Pro · ${allAccessCredits} Credits`}
               </span>
               <span className="text-lg font-bold text-ink">
-                {PRICING_PLANS.pro_all_access.priceDisplay}
+                {allAccessDisplay}
               </span>
             </div>
             <p className="mt-0.5 text-xs text-ink-mute">
-              {zh ? "一次性买断全站成品资产" : "Pay once · unlock every kit & icon"}
+              {zh ? "一次性买断 · 大容量积分 + 全部成品套件" : "Pay once · big credit bank + all kits & icons"}
             </p>
             <ul className="mt-3 space-y-1.5 text-xs text-ink-dim">
               <li className="flex items-start gap-2">
                 <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
                 <span>
                   {zh
-                    ? "含 450 永久 AI 生成积分（叠加每天 5 次免费额度）"
-                    : "450 permanent AI GUI credits included (+ 5 free/day)"}
+                    ? `含 ${allAccessCredits} 永久积分（全通包解锁后仍余 150+ 积分出高清图）`
+                    : `${allAccessCredits} permanent credits (up to ${Math.floor(allAccessCredits / 10)} Clean 2K HD AI assets)`}
                 </span>
               </li>
               <li className="flex items-start gap-2">
                 <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
                 <span>
                   {zh
-                    ? "编辑器无限导出原生 .rbxmx 模型 + Studio ZIP"
-                    : "Unlimited native .rbxmx model & Studio ZIP exports"}
+                    ? "编辑器无限导出原生 .rbxmx + 一键 Live Studio Sync"
+                    : "Unlimited .rbxmx, Studio ZIP + 1-click Live Studio Sync"}
                 </span>
               </li>
               <li className="flex items-start gap-2">
@@ -393,8 +433,10 @@ export function ProUpgradeModal({
             <ShieldCheck className="h-4 w-4 shrink-0 text-success" />
             <span>
               {zh
-                ? "Waffo 安全结账 · 付款后即时解锁 .rbxmx 与 ZIP · 14 天退款保障"
-                : "Secured by Waffo · Instant .rbxmx & ZIP unlock · 14-day refund"}
+                ? "Waffo 安全结账 · 付款后即时到账积分与解锁 · 14 天退款保障"
+                : isFocusedModalExp
+                  ? "No account needed · Instant Waffo Guest Checkout · 14-day refund"
+                  : "Secured by Waffo · Instant credits & .rbxmx unlock · 14-day refund"}
             </span>
           </div>
           <button
@@ -409,11 +451,11 @@ export function ProUpgradeModal({
                 : "Redirecting to Waffo…"
               : selectedPlan === "pro_all_access"
                 ? zh
-                  ? `以 ${PRICING_PLANS.pro_all_access.priceDisplay} 解锁全部`
-                  : `Unlock All-Access (${PRICING_PLANS.pro_all_access.priceDisplay})`
+                  ? `以 ${allAccessDisplay} 购买 All-Access`
+                  : `Unlock All-Access (${allAccessDisplay})`
                 : zh
-                  ? `以 ${PRICING_PLANS.starter_rbxmx.priceDisplay} 解锁`
-                  : `Unlock Starter (${PRICING_PLANS.starter_rbxmx.priceDisplay})`}
+                  ? `以 ${starterDisplay} 购买起步包`
+                  : `Buy Starter Pack (${starterDisplay})`}
           </button>
         </div>
 

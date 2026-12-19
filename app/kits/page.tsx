@@ -93,7 +93,7 @@ export default function KitsPage() {
               Want all 6 kits as native Roblox Studio .rbxmx bundles + 48 Gamepass icons?
             </p>
             <p className="text-xs text-ink-dim">
-              Opening any screen in the editor and copying Luau stays 100% free. Unlock All-Access once (USD 19.90, no subscription) to download every multi-screen .rbxmx hierarchy with a wired screen switcher and matched 512×512 shop badges.
+              Opening any screen in the editor and copying Luau stays 100% free. Unlock All-Access once (USD 14.90 · 450 permanent credits, no subscription) to download every multi-screen .rbxmx hierarchy with a wired screen switcher and matched 512×512 shop badges.
             </p>
           </div>
           <Link

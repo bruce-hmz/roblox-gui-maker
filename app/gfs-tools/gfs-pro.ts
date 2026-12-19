@@ -25,11 +25,20 @@ export type ClientProStatus = {
   token: string;
 };
 
+export type PurchasePurpose = "kit_unlock" | "credits_only";
+
 export type PendingGfsPurchase = {
   plan: ProPlanId;
   kitSlug?: string;
+  purpose?: PurchasePurpose;
   createdAt: number;
 };
+
+export interface LivePlanPricing {
+  priceDisplay: string;
+  priceCents: number;
+  credits: number;
+}
 
 export type GfsUnlockSnapshot = {
   loggedIn: boolean;
@@ -120,6 +129,9 @@ export function loadPendingGfsPurchase(): PendingGfsPurchase | null {
     return {
       plan: parsed.plan,
       ...(typeof parsed.kitSlug === "string" ? { kitSlug: parsed.kitSlug } : {}),
+      ...(parsed.purpose === "credits_only" || parsed.purpose === "kit_unlock"
+        ? { purpose: parsed.purpose }
+        : {}),
       createdAt: typeof parsed.createdAt === "number" ? parsed.createdAt : Date.now(),
     };
   } catch {
@@ -169,7 +181,11 @@ export async function claimPendingGfsPurchase(): Promise<GfsUnlockSnapshot> {
   let unlocked = await gf.credits.unlocked().catch(() => ({} as Record<string, { amount: number; at: number }>));
 
   const pending = loadPendingGfsPurchase();
-  if (pending && gf.credits.spend) {
+  if (pending && pending.purpose === "credits_only") {
+    if (credits > 0) {
+      clearPendingGfsPurchase();
+    }
+  } else if (pending && gf.credits.spend) {
     if (pending.plan === "pro_all_access" && !unlocked[ALL_ACCESS_KEY] && credits >= ALL_ACCESS_UNLOCK_COST) {
       try {
         const spent = await gf.credits.spend(
@@ -275,9 +291,42 @@ export async function unlockKitOrAllAccessWithCredits(options: {
   }
 }
 
+export async function fetchLivePlanPricing(): Promise<Partial<Record<ProPlanId, LivePlanPricing>>> {
+  const gf = getGF();
+  if (!gf?.pay?.products) return {};
+  try {
+    const products = await gf.pay.products({ all: true });
+    if (!Array.isArray(products)) return {};
+    const out: Partial<Record<ProPlanId, LivePlanPricing>> = {};
+    for (const p of products) {
+      if (!p || typeof p.price !== "number") continue;
+      const key = String(p.key || "");
+      const cents = Math.round(p.price);
+      const display = `${String(p.currency || "USD").toUpperCase()} ${(cents / 100).toFixed(2)}`;
+      if (key === PRODUCT_KEY_BY_PLAN.starter_rbxmx) {
+        out.starter_rbxmx = {
+          priceDisplay: display,
+          priceCents: cents,
+          credits: typeof p.credits === "number" ? p.credits : 150,
+        };
+      } else if (key === PRODUCT_KEY_BY_PLAN.pro_all_access) {
+        out.pro_all_access = {
+          priceDisplay: display,
+          priceCents: cents,
+          credits: typeof p.credits === "number" ? p.credits : 450,
+        };
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 export async function startProCheckout(options: {
   plan: ProPlanId;
   kitSlug?: string;
+  purpose?: PurchasePurpose;
   returnPath: string;
   locale?: "en" | "zh";
 }): Promise<{ ok: true; checkoutUrl: string } | { ok: false; message: string }> {
@@ -293,35 +342,39 @@ export async function startProCheckout(options: {
   }
 
   const productKey = PRODUCT_KEY_BY_PLAN[options.plan];
+  const purpose: PurchasePurpose = options.purpose ?? "kit_unlock";
   savePendingGfsPurchase({
     plan: options.plan,
     ...(options.kitSlug ? { kitSlug: options.kitSlug } : {}),
+    purpose,
     createdAt: Date.now(),
   });
 
-  // If the visitor already has enough credits (e.g., returned from payment or bought earlier),
-  // spend immediately without sending them to Waffo a second time.
-  const snap = await claimPendingGfsPurchase();
-  const needed = options.plan === "pro_all_access" ? ALL_ACCESS_UNLOCK_COST : STARTER_UNLOCK_COST;
-  const alreadyUnlocked =
-    options.plan === "pro_all_access"
-      ? snap.hasAllAccess
-      : Boolean(
-          snap.hasAllAccess ||
-            (options.kitSlug
-              ? snap.unlockedKits.includes(options.kitSlug)
-              : snap.hasEditorAccess)
-        );
-  if (alreadyUnlocked) {
-    return { ok: true, checkoutUrl: options.returnPath || "" };
-  }
-  if (snap.credits >= needed) {
-    const unlocked = await unlockKitOrAllAccessWithCredits({
-      plan: options.plan,
-      kitSlug: options.kitSlug,
-    });
-    if (unlocked.ok) {
+  if (purpose === "kit_unlock") {
+    // If the visitor already has enough credits (e.g., returned from payment or bought earlier),
+    // spend immediately without sending them to Waffo a second time.
+    const snap = await claimPendingGfsPurchase();
+    const needed = options.plan === "pro_all_access" ? ALL_ACCESS_UNLOCK_COST : STARTER_UNLOCK_COST;
+    const alreadyUnlocked =
+      options.plan === "pro_all_access"
+        ? snap.hasAllAccess
+        : Boolean(
+            snap.hasAllAccess ||
+              (options.kitSlug
+                ? snap.unlockedKits.includes(options.kitSlug)
+                : snap.hasEditorAccess)
+          );
+    if (alreadyUnlocked) {
       return { ok: true, checkoutUrl: options.returnPath || "" };
+    }
+    if (snap.credits >= needed) {
+      const unlocked = await unlockKitOrAllAccessWithCredits({
+        plan: options.plan,
+        kitSlug: options.kitSlug,
+      });
+      if (unlocked.ok) {
+        return { ok: true, checkoutUrl: options.returnPath || "" };
+      }
     }
   }
 

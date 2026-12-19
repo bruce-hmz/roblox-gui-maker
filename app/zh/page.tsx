@@ -120,7 +120,7 @@ const FAQS = [
   {
     question: "免费版有创建数量、导出次数或每天 AI 生成次数限制吗？",
     answer:
-      "手动拖拽设计、全部 13 套模板、6 套 5 屏 Game UI Kits 交互预览，以及客户端/服务端 Luau、JSON、ZIP、离线 Studio 插件同步与单张 512×512 Gamepass 图标导出均无限次数免费且免登录。免费 AI 一句话生成界面提供每小时 3 次、每天 5 次的合理使用额度；如需原生 .rbxmx 模型导出与完整多屏套件包，可按需选择一次性买断的 Studio Pro 通行证（9.90 / 19.90 美元，无订阅续费）。",
+      "手动拖拽设计、全部 13 套模板、6 套 5 屏 Game UI Kits 交互预览，以及客户端/服务端 Luau、JSON、ZIP、离线 Studio 插件同步与本地矢量徽章导出均免费且免登录。AI UI 皮肤、AI 3D 图标与 AI 游戏封面提供每日免费带水印预览（Made with robloxguimaker.app）；如需去水印 2K 高清 PNG、原生 .rbxmx 模型导出、Live Sync 与完整多屏套件包，可按需购买永久积分包（USD 4.90 含 150 积分 / USD 14.90 含 450 积分，无订阅续费）。",
   },
   {
     question: "手机（iPhone / Android）或 iPad 能用吗，还是必须用电脑？",

@@ -35,6 +35,8 @@ type Props = {
   previewVisibility: PreviewVisibility | null;
   previewNotice: string | null;
   onPreviewAction: (id: string) => void;
+  backdropArtUrl?: string | null;
+  backdropArtOpacity?: number;
 };
 
 const EMPTY_ANCESTORS: ReadonlySet<string> = new Set();
@@ -48,6 +50,8 @@ export const Canvas = memo(function Canvas({
   previewVisibility,
   previewNotice,
   onPreviewAction,
+  backdropArtUrl = null,
+  backdropArtOpacity = 0.5,
 }: Props) {
   const { startMove, startResize } = useInteraction(onChange);
 
@@ -95,6 +99,22 @@ export const Canvas = memo(function Canvas({
         <div
           className={`relative rounded-xl overflow-hidden bg-page ring-1 ring-line-soft shadow-2xl shadow-black/50 ${FRAME_CLASS[device]}`}
         >
+          {backdropArtUrl && (
+            <img
+              src={backdropArtUrl}
+              alt=""
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                inset: 0,
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                opacity: backdropArtOpacity,
+                pointerEvents: "none",
+              }}
+            />
+          )}
           {previewNotice && (
             <div
               role="status"

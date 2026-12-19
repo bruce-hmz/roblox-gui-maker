@@ -31,6 +31,35 @@ export interface GfMePayload {
   credits?: number | { total?: number; gift?: number; paid?: number; sub?: number };
 }
 
+export interface GfAiProgressJob {
+  id?: string;
+  status?: string;
+  lane?: string;
+  stage?: string;
+  stage_seconds_left?: number;
+  skip_cost?: number;
+  error?: string;
+  message?: string;
+}
+
+export interface GfAiVariantInfo {
+  key: string;
+  cost: number;
+  min_level?: number;
+  available: boolean;
+  free_left: number | null;
+  maintenance?: { until?: number; note?: string };
+}
+
+export interface GfPayProductInfo {
+  key: string;
+  name: string;
+  price: number;
+  currency: string;
+  credits?: number;
+  buyable?: boolean;
+}
+
 export interface GfRuntime {
   login?: () => void | Promise<void>;
   logout?: () => void | Promise<void>;
@@ -54,15 +83,21 @@ export interface GfRuntime {
       provider?: string,
       options?: { newTab?: boolean }
     ) => Promise<unknown>;
-    products?: () => Promise<Array<{ key: string; name: string; price: number; currency: string; credits?: number }>>;
+    products?: (options?: { all?: boolean }) => Promise<GfPayProductInfo[]>;
   };
   ai?: {
     run?: (
       toolKey: string,
-      inputs: Record<string, string>,
-      onProgress?: (job: { status?: string }) => void,
+      inputs: Record<string, unknown>,
+      onProgress?: (job: GfAiProgressJob) => void,
       options?: { variant?: string }
     ) => Promise<GfAiRunResult>;
+    upload?: (
+      file: File | Blob,
+      options?: { pair?: string }
+    ) => Promise<{ url: string; width?: number; height?: number }>;
+    variants?: (toolKey: string) => Promise<GfAiVariantInfo[]>;
+    skip?: (jobId: string) => Promise<GfAiRunResult>;
   };
 }
 

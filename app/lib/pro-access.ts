@@ -22,19 +22,19 @@ export type PricingPlanSpec = {
 export const PRICING_PLANS: Record<ProPlanId, PricingPlanSpec> = {
   starter_rbxmx: {
     id: "starter_rbxmx",
-    priceCents: 990,
-    priceDisplay: "USD 9.90",
-    productName: "Roblox GUI Maker — Studio .rbxmx + Single UI Kit Pass",
+    priceCents: 490,
+    priceDisplay: "USD 4.90",
+    productName: "Roblox GUI Maker — Starter Pack (150 Credits + .rbxmx + 1 UI Kit)",
     productDescription:
-      "One-time buyout: native Roblox Studio .rbxmx model exports in the editor plus 1 cohesive 5-screen Pro UI Kit and 6 matched 512x512 Gamepass icons.",
+      "One-time buyout (150 permanent credits): unlock Clean Watermark-Free 2K HD AI icons/thumbnails/UI art, native Studio .rbxmx exports, Live Sync, and 1 full 5-screen Pro UI Kit.",
   },
   pro_all_access: {
     id: "pro_all_access",
-    priceCents: 1990,
-    priceDisplay: "USD 19.90",
-    productName: "Roblox GUI Maker — All-Access Studio Pro Pass",
+    priceCents: 1490,
+    priceDisplay: "USD 14.90",
+    productName: "Roblox GUI Maker — All-Access Studio Pro Pass (450 Credits)",
     productDescription:
-      "One-time buyout: unlimited native .rbxmx exports, all 6 genre 5-screen Pro UI Kits, and all 48 512x512 Gamepass & Shop badge icons.",
+      "One-time buyout (450 permanent credits): Clean Watermark-Free 2K HD AI exports, unlimited native .rbxmx exports & Live Sync, all 6 genre 5-screen Pro UI Kits, and all 48 512x512 Gamepass icons.",
   },
 };
 

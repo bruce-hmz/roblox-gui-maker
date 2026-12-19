@@ -175,7 +175,7 @@ describe("POST /api/checkout (Waffo Pancake)", () => {
     expect(parsedPayload.productId).toBe("PROD_1234567890abcdefghijkl");
     expect(parsedPayload.currency).toBe("USD");
     expect(parsedPayload.priceSnapshot).toEqual({
-      amount: "19.90",
+      amount: "14.90",
       taxCategory: "saas",
     });
     expect(parsedPayload.language).toBe("zh-Hans");

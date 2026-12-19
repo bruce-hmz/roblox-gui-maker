@@ -89,7 +89,7 @@ export default function KitsPage() {
               想直接把全部 6 套多界面 .rbxmx 拖入 Roblox Studio，并拿齐 48 枚 Gamepass 图标？
             </p>
             <p className="text-xs text-ink-dim">
-              单界面可视化编辑与复制 Luau 永久免费。一次性买断 All-Access（USD 19.90，无订阅）即可打包下载全部 6 大品类的完整 .rbxmx 实例树（含屏幕切换器）与配套 512×512 商店徽章。
+              单界面可视化编辑与复制 Luau 永久免费。一次性买断 All-Access（USD 14.90 · 含 450 永久积分，无订阅）即可打包下载全部 6 大品类的完整 .rbxmx 实例树（含屏幕切换器）与配套 512×512 商店徽章。
             </p>
           </div>
           <Link

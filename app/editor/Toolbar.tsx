@@ -17,6 +17,7 @@ import {
   Square,
   Upload,
   Sparkles,
+  Wand2,
   Boxes,
   Radio,
 } from "lucide-react";
@@ -46,6 +47,8 @@ type Props = {
   importError: string | null;
   onToggleAiPrompt?: () => void;
   aiPromptOpen?: boolean;
+  onToggleAiArt?: () => void;
+  aiArtActive?: boolean;
   onExportRbxmx?: () => void;
   exportingRbxmx?: boolean;
   onOpenStudioSync?: () => void;
@@ -70,6 +73,8 @@ export const Toolbar = memo(function Toolbar({
   importError,
   onToggleAiPrompt,
   aiPromptOpen,
+  onToggleAiArt,
+  aiArtActive = false,
   onExportRbxmx,
   exportingRbxmx,
   onOpenStudioSync,
@@ -186,6 +191,23 @@ export const Toolbar = memo(function Toolbar({
           >
             <Sparkles className="w-4 h-4 text-focus" />
             <span className="hidden xl:inline">AI Generate</span>
+          </button>
+        )}
+        {onToggleAiArt && (
+          <button
+            type="button"
+            onClick={onToggleAiArt}
+            aria-label="AI UI Art Skin"
+            aria-pressed={aiArtActive}
+            title="Generate illustrated Roblox UI skin artwork via Kie.ai"
+            className={`flex h-8 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border px-2 text-xs font-semibold transition-colors xl:px-3 ${
+              aiArtActive
+                ? "border-focus/60 bg-primary/20 text-focus"
+                : "border-line bg-surface text-ink hover:border-focus"
+            }`}
+          >
+            <Wand2 className="w-3.5 h-3.5 text-focus" />
+            <span className="hidden lg:inline">AI UI Art</span>
           </button>
         )}
         <label

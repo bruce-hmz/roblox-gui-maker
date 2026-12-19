@@ -141,8 +141,8 @@ export function KitProDownloadCard({
             </button>
             <span className="text-[11px] text-ink-mute text-center sm:text-right">
               {zh
-                ? "单套 USD 9.90 或全站 6 套 USD 19.90 · 一次性买断"
-                : "USD 9.90 for this kit or USD 19.90 All-Access · One-time"}
+                ? "单套 USD 4.90 或全站 6 套 USD 14.90 · 一次性买断永久积分"
+                : "USD 4.90 for this kit (150 cr) or USD 14.90 All-Access (450 cr) · One-time"}
             </span>
           </div>
         </div>

@@ -43,6 +43,7 @@ import {
 import { generateServerLuau } from "./server-luau";
 import { createProjectPackage } from "./project-package";
 import { ProUpgradeModal } from "../components/ProUpgradeModal";
+import { AiUiArtModal } from "./AiUiArtModal";
 import { StudioSyncModal } from "./StudioSyncModal";
 import {
   disconnectStudioSession,
@@ -284,6 +285,12 @@ export function Editor({
   const [pluginJsonCopied, setPluginJsonCopied] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const [proModalOpen, setProModalOpen] = useState(false);
+  const [proModalPurpose, setProModalPurpose] = useState<"kit_unlock" | "credits_only">(
+    "kit_unlock"
+  );
+  const [aiArtModalOpen, setAiArtModalOpen] = useState(false);
+  const [backdropArtUrl, setBackdropArtUrl] = useState<string | null>(null);
+  const [backdropArtOpacity, setBackdropArtOpacity] = useState<number>(0.45);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [syncSession, setSyncSession] = useState<StudioSyncSession | null>(null);
   const [syncPairing, setSyncPairing] = useState(false);
@@ -1296,6 +1303,7 @@ export function Editor({
       const outcome = await requestEditorRbxmxExport(sceneRef.current, "rbxmx");
       if (!outcome.ok) {
         if (outcome.unauthorized) {
+          setProModalPurpose("kit_unlock");
           setProModalOpen(true);
         } else {
           setRbxmxExportError(outcome.message);
@@ -1320,6 +1328,32 @@ export function Editor({
   const triggerExportRbxmx = useCallback(() => {
     void exportRbxmxModel();
   }, [exportRbxmxModel]);
+
+  const insertArtBackdropNode = useCallback(() => {
+    let insertedId = "";
+    mutate((prev) => {
+      const rootScreen = prev.find((n) => n.cls === "ScreenGui" && !n.parentId);
+      const node = createNode("ImageLabel", prev, rootScreen?.id ?? null);
+      const backdropNode: SceneNode = {
+        ...node,
+        name: "ArtSkinBackdrop",
+        pos: { x: 0, y: 0 },
+        size: { x: 1, y: 1 },
+        transparency: 1,
+        zindex: 0,
+        image: "rbxassetid://0",
+      };
+      insertedId = backdropNode.id;
+      return [...prev, backdropNode];
+    }, true);
+    if (insertedId) {
+      setSelectedId(insertedId);
+      setPreviewNotice(
+        "Added ArtSkinBackdrop ImageLabel — upload your Clean 2K PNG as a Roblox Decal and paste rbxassetid://ID."
+      );
+    }
+    setAiArtModalOpen(false);
+  }, [mutate]);
 
   const importProject = useCallback(
     async (file: File) => {
@@ -1416,6 +1450,13 @@ export function Editor({
             className="w-24 shrink-0 rounded-lg bg-primary px-3 py-2 text-center text-xs font-semibold text-on-primary disabled:opacity-50"
           >
             {aiRegenerating ? "Generating…" : "AI Build"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setAiArtModalOpen(true)}
+            className="shrink-0 rounded-lg border border-focus/50 bg-panel px-2.5 py-2 text-xs font-semibold text-focus"
+          >
+            AI UI Art
           </button>
         </form>
 
@@ -1582,6 +1623,8 @@ export function Editor({
         importError={importError}
         onToggleAiPrompt={toggleAiPrompt}
         aiPromptOpen={aiPromptOpen}
+        onToggleAiArt={() => setAiArtModalOpen((o) => !o)}
+        aiArtActive={aiArtModalOpen || Boolean(backdropArtUrl)}
         onExportRbxmx={triggerExportRbxmx}
         exportingRbxmx={exportingRbxmx}
         onOpenStudioSync={openStudioSyncModal}
@@ -1655,6 +1698,13 @@ export function Editor({
                       {chip}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    onClick={() => setAiArtModalOpen(true)}
+                    className="rounded-full border border-focus/50 bg-panel px-2.5 py-0.5 text-[11px] font-semibold text-focus transition hover:border-focus"
+                  >
+                    Illustrated AI UI Art Skin (Kie.ai) →
+                  </button>
                 </div>
                 {aiRegenerateError && (
                   <div className="flex items-center gap-2 pl-16">
@@ -1804,6 +1854,8 @@ export function Editor({
           previewVisibility={previewVisibility}
           previewNotice={previewNotice}
           onPreviewAction={handlePreviewAction}
+          backdropArtUrl={backdropArtUrl}
+          backdropArtOpacity={backdropArtOpacity}
         />
         <PropertiesPanel
           node={selected}
@@ -1851,15 +1903,33 @@ export function Editor({
         pluginJsonCopied={pluginJsonCopied}
         nodeCount={scene.length}
       />
+      <AiUiArtModal
+        open={aiArtModalOpen}
+        onClose={() => setAiArtModalOpen(false)}
+        locale={aiInfo?.locale ?? "en"}
+        backdropUrl={backdropArtUrl}
+        backdropOpacity={backdropArtOpacity}
+        onSetBackdrop={setBackdropArtUrl}
+        onSetBackdropOpacity={setBackdropArtOpacity}
+        onInsertBackdropLayer={insertArtBackdropNode}
+        onExportRbxmx={triggerExportRbxmx}
+        onOpenCreditsUpgrade={() => {
+          setProModalPurpose("credits_only");
+          setProModalOpen(true);
+        }}
+      />
       <ProUpgradeModal
         open={proModalOpen}
         onClose={() => setProModalOpen(false)}
         contextTitle={
-          aiUpgradeSuggested
-            ? "Unlock 10× AI GUI Quota + Studio .rbxmx Export"
-            : "Export Native .rbxmx Model for Roblox Studio"
+          proModalPurpose === "credits_only"
+            ? "Get Permanent Credits — Clean 2K UI Art & .rbxmx (From USD 4.90)"
+            : aiUpgradeSuggested
+              ? "Unlock 50+ AI Runs, Clean 2K UI Art & Studio .rbxmx (USD 4.90)"
+              : "Export Native .rbxmx + 1-Click Live Sync (USD 4.90)"
         }
         defaultPlan="starter_rbxmx"
+        purpose={proModalPurpose}
         returnPath="/editor"
         onContinueFree={copyClientCode}
         onContinuePluginFree={triggerCopyPluginJson}

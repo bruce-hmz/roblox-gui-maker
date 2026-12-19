@@ -15,7 +15,20 @@ const FFLATE_LIB = "https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js";
 
 const PAID_NOTICES_HTML =
   '<div data-gf-if-paid hidden class="mb-4 rounded-xl border border-success/40 bg-success/10 px-4 py-3 text-xs text-success">Payment confirmed! Your Studio Pro access and credits are unlocked.</div>\n' +
-  '<div data-gf-if-pending hidden class="mb-4 rounded-xl border border-focus/40 bg-primary/10 px-4 py-3 text-xs text-focus">Payment confirmation in progress — unlock activates automatically once confirmed.</div>';
+  '<div data-gf-if-pending hidden class="mb-4 rounded-xl border border-focus/40 bg-primary/10 px-4 py-3 text-xs text-focus">Payment confirmation in progress — unlock activates automatically once confirmed.</div>\n' +
+  '<div data-gf-if-failed hidden class="mb-4 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-xs text-danger">Checkout was not completed — no credits were charged.</div>';
+
+const SHARED_EXTRA_CSS = [
+  "",
+  ".min-w-\\[200px\\]{min-width:200px}",
+  ".min-w-\\[210px\\]{min-width:210px}",
+  ".min-w-\\[180px\\]{min-width:180px}",
+  ".gap-3\\.5{gap:0.875rem}",
+  ".disabled\\:opacity-45:disabled{opacity:0.45}",
+  ".accent-\\[\\#00a2ff\\]{accent-color:#00a2ff}",
+  "@media (min-width:640px){.sm\\:w-48{width:12rem}}",
+  "@media (min-width:768px){.md\\:col-span-6{grid-column:span 6 / span 6}}",
+].join("");
 
 export const GUI_EDITOR_MOUNT_HTML =
   '<div data-rgm-mount class="rgm-editor-mount">' +
@@ -329,7 +342,11 @@ export function assertGfsBundleSafety(toolKey, js, html = "") {
   }
 }
 
-export async function buildGfsTools({ siteDir = DEFAULT_SITE_DIR, write = true } = {}) {
+export async function buildGfsTools({
+  siteDir = DEFAULT_SITE_DIR,
+  write = true,
+  only,
+} = {}) {
   const gamesDir = path.join(siteDir, "games");
   if (write) {
     const logoAssetPath = path.join(siteDir, "assets", GFS_LOGO_SRC.slice("/_a/".length));
@@ -338,10 +355,18 @@ export async function buildGfsTools({ siteDir = DEFAULT_SITE_DIR, write = true }
     }
     fs.mkdirSync(gamesDir, { recursive: true });
   }
+  const onlySet =
+    Array.isArray(only) && only.length > 0
+      ? new Set(only.map((k) => String(k).trim()).filter(Boolean))
+      : null;
+  const targetTools = onlySet ? TOOLS.filter((t) => onlySet.has(t.key)) : TOOLS;
+  if (onlySet && targetTools.length === 0) {
+    throw new Error(`No matching tool keys found for --only: ${[...onlySet].join(",")}`);
+  }
   const sharedPlugin = createGfsAliasPlugin();
 
   const results = await Promise.all(
-    TOOLS.map(async (tool) => {
+    targetTools.map(async (tool) => {
       const res = await esbuild.build({
         stdin: {
           contents: tool.entryCode,
@@ -375,28 +400,59 @@ export async function buildGfsTools({ siteDir = DEFAULT_SITE_DIR, write = true }
       const js = res.outputFiles[0]?.text ?? "";
       assertGfsBundleSafety(tool.key, js, tool.html);
 
+      let finalHtml = tool.html;
+      let finalCss = tool.css;
+
       if (write) {
         const toolDir = path.join(gamesDir, tool.key);
         fs.mkdirSync(toolDir, { recursive: true });
+        const existingHtmlPath = path.join(toolDir, "tool.html");
+        const existingCssPath = path.join(toolDir, "tool.css");
+        // Preserve hand-tuned live CLS skeletons and CSS when present on disk.
+        if (fs.existsSync(existingHtmlPath)) {
+          const existingHtml = fs.readFileSync(existingHtmlPath, "utf8");
+          if (existingHtml.includes("data-rgm-mount")) {
+            finalHtml = existingHtml;
+          }
+        }
+        if (fs.existsSync(existingCssPath)) {
+          const existingCss = fs.readFileSync(existingCssPath, "utf8").trimEnd();
+          if (existingCss) {
+            finalCss = existingCss;
+          }
+        }
+        if (
+          finalHtml.includes("data-gf-if-pending") &&
+          !finalHtml.includes("data-gf-if-failed")
+        ) {
+          finalHtml = finalHtml.replace(
+            /(<div data-gf-if-pending[^>]*>[\s\S]*?<\/div>)/,
+            '$1\n<div data-gf-if-failed hidden class="mb-4 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-xs text-danger">Checkout was not completed — no credits were charged.</div>'
+          );
+        }
+        if (!finalCss.includes("min-w-\\[200px\\]")) {
+          finalCss = (finalCss ? finalCss + SHARED_EXTRA_CSS : SHARED_EXTRA_CSS.trimStart()) + "\n";
+        }
+
         fs.writeFileSync(
           path.join(toolDir, "tool.json"),
           JSON.stringify({ key: tool.key, title: tool.title, libs: tool.libs }, null, 2) + "\n",
           "utf8"
         );
-        fs.writeFileSync(path.join(toolDir, "tool.html"), tool.html, "utf8");
+        fs.writeFileSync(existingHtmlPath, finalHtml, "utf8");
         fs.writeFileSync(path.join(toolDir, "tool.js"), js, "utf8");
-        fs.writeFileSync(path.join(toolDir, "tool.css"), tool.css, "utf8");
+        fs.writeFileSync(existingCssPath, finalCss, "utf8");
       }
 
       return {
         key: tool.key,
         title: tool.title,
         libs: tool.libs,
-        html: tool.html,
-        css: tool.css,
+        html: finalHtml,
+        css: finalCss,
         js,
         jsChars: js.length,
-        htmlChars: tool.html.length,
+        htmlChars: finalHtml.length,
       };
     })
   );
@@ -427,8 +483,16 @@ export async function buildGfsTools({ siteDir = DEFAULT_SITE_DIR, write = true }
 async function main() {
   const outIdx = process.argv.indexOf("--out-dir");
   const outArg = outIdx !== -1 ? process.argv[outIdx + 1] : undefined;
+  const onlyIdx = process.argv.indexOf("--only");
+  const onlyArg = onlyIdx !== -1 ? process.argv[onlyIdx + 1] : undefined;
+  const only = onlyArg
+    ? onlyArg
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : undefined;
   const siteDir = path.resolve(outArg || process.env.GFS_OUT_DIR || DEFAULT_SITE_DIR);
-  const results = await buildGfsTools({ siteDir, write: true });
+  const results = await buildGfsTools({ siteDir, write: true, only });
   console.table(results.map(({ key, jsChars, htmlChars }) => ({ key, jsChars, htmlChars })));
 }
 

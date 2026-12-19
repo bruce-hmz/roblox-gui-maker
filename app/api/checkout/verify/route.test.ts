@@ -100,8 +100,8 @@ describe("GET /api/checkout/verify", () => {
                 metadata: { plan: "starter_rbxmx", kitSlug: "simulator-kit" },
                 priceSnapshot: {
                   currency: "USD",
-                  subtotal: "9.90",
-                  total: "9.90",
+                  subtotal: "4.90",
+                  total: "4.90",
                 },
                 onetimeProduct: { id: "PROD_1234567890abcdefghijkl" },
                 payments: [
@@ -185,7 +185,7 @@ describe("GET /api/checkout/verify", () => {
                   currency: "USD",
                   testMode: true,
                   orderMerchantExternalId: orderRef,
-                  priceSnapshot: { currency: "USD", subtotal: "19.90", total: "19.90" },
+                  priceSnapshot: { currency: "USD", subtotal: "14.90", total: "14.90" },
                   onetimeProduct: { id: "PROD_1234567890abcdefghijkl" },
                 },
               ],
@@ -215,7 +215,7 @@ describe("GET /api/checkout/verify", () => {
                   currency: "USD",
                   testMode: false,
                   orderMerchantExternalId: orderRef,
-                  priceSnapshot: { currency: "USD", subtotal: "19.90", total: "19.90" },
+                  priceSnapshot: { currency: "USD", subtotal: "14.90", total: "14.90" },
                   onetimeProduct: { id: "PROD_1234567890abcdefghijkl" },
                   payments: [
                     {
@@ -256,7 +256,7 @@ describe("GET /api/checkout/verify", () => {
                   currency: "USD",
                   testMode: false,
                   orderMerchantExternalId: orderRef,
-                  priceSnapshot: { currency: "USD", subtotal: "9.90", total: "9.90" },
+                  priceSnapshot: { currency: "USD", subtotal: "4.90", total: "4.90" },
                   onetimeProduct: { id: "PROD_1234567890abcdefghijkl" },
                   payments: [
                     {

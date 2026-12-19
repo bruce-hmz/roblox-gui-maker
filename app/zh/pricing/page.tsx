@@ -34,7 +34,7 @@ const PRICING_FAQS_ZH = [
   },
   {
     q: "这是按月扣费的订阅制还是一次性买断？",
-    a: "两档方案均为通过 Waffo 安全结账的一次性买断付款（USD 9.90 解锁编辑器 .rbxmx + 任选 1 套 UI Kit 与 6 枚配套图标；USD 19.90 全站通行包解锁无限 .rbxmx、全部 6 套 UI Kit 与全套 48 枚图标），没有任何自动续费。",
+    a: "两档方案均为通过 Waffo 安全结账的一次性永久积分包（USD 4.90 起步包含 150 积分，可用于 15 张无水印 2K 游戏图标/封面/UI 图或解锁 .rbxmx / Live Sync / 任选 1 套 UI Kit；USD 14.90 全站通含 450 积分，解锁无限 .rbxmx、全部 6 套 UI Kit 与全套 48 枚图标），没有任何自动续费。",
   },
   {
     q: "没有账号系统的话，清空浏览器 Cookie 或换电脑后怎么恢复 Pro 权限？",
@@ -153,7 +153,7 @@ export default function ZhPricingPage() {
               <tbody className="divide-y divide-line text-ink-dim">
                 <tr className="bg-primary/5">
                   <td className="px-4 py-2.5 font-semibold text-ink">Roblox GUI Maker 买断版</td>
-                  <td className="px-4 py-2.5 font-semibold text-focus">USD 9.90 – 19.90 买断</td>
+                  <td className="px-4 py-2.5 font-semibold text-focus">USD 4.90 – 14.90 永久积分</td>
                   <td className="px-4 py-2.5 text-ink">即时导出 .rbxmx + 全部 6 套 UI Kit</td>
                   <td className="px-4 py-2.5">无限个商业 Roblox 项目可用</td>
                 </tr>
