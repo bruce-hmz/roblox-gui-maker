@@ -24,6 +24,8 @@ describe("build-gfs-tools (React 18 UMD bundle safety)", () => {
       expect(tool.js).not.toMatch(/src\s*:\s*null/);
       expect(tool.js).not.toContain('"/logo.png"');
       expect(tool.js).not.toContain('"/zh/editor"');
+      expect(tool.js).not.toMatch(/\bGFS\b/);
+      expect(tool.js).not.toMatch(/\bGF\?(?!\.)/);
       expect(tool.js).toContain("window.React.createElement");
     }
 

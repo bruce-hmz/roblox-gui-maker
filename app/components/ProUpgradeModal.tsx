@@ -459,14 +459,10 @@ export function ProUpgradeModal({
           </button>
         </div>
 
-        {(onContinueFree || onContinuePluginFree) && (
-          <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-xs">
-            <span className="text-ink-dim">
-              {zh
-                ? "暂不升级？可继续免费导出 Client Luau 或使用离线 Studio 插件："
-                : "Prefer to export free? Copy the Client Luau script or use the Offline Studio Plugin:"}
-            </span>
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+        {(onContinueFree || onContinuePluginFree) &&
+          (isFocusedModalExp ? (
+            <div className="mt-3 text-center text-[11px] text-ink-mute">
+              {zh ? "暂不升级？可继续免费：" : "Or stay on free export: "}
               {onContinueFree && (
                 <button
                   type="button"
@@ -475,13 +471,12 @@ export function ProUpgradeModal({
                     dismissModal();
                     onContinueFree();
                   }}
-                  className="rounded-md border border-focus/50 bg-panel px-3 py-1.5 font-semibold text-ink transition hover:border-focus hover:bg-raised disabled:opacity-50"
+                  className="underline hover:text-ink disabled:opacity-50"
                 >
-                  {zh
-                    ? "继续使用免费 Luau 脚本（复制）"
-                    : "Continue with free Luau script (Copy)"}
+                  {zh ? "复制免费 Luau 脚本" : "Copy Luau script"}
                 </button>
               )}
+              {onContinueFree && onContinuePluginFree && " · "}
               {onContinuePluginFree && (
                 <button
                   type="button"
@@ -490,14 +485,51 @@ export function ProUpgradeModal({
                     dismissModal();
                     onContinuePluginFree();
                   }}
-                  className="rounded-md border border-line bg-panel px-2.5 py-1.5 font-medium text-ink-dim transition hover:border-focus hover:text-ink disabled:opacity-50"
+                  className="underline hover:text-ink disabled:opacity-50"
                 >
-                  {zh ? "复制免费插件 JSON" : "Copy Plugin JSON (Free)"}
+                  {zh ? "复制免费插件 JSON" : "Copy Plugin JSON"}
                 </button>
               )}
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="mt-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-xs">
+              <span className="text-ink-dim">
+                {zh
+                  ? "暂不升级？可继续免费导出 Client Luau 或使用离线 Studio 插件："
+                  : "Prefer to export free? Copy the Client Luau script or use the Offline Studio Plugin:"}
+              </span>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {onContinueFree && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => {
+                      dismissModal();
+                      onContinueFree();
+                    }}
+                    className="rounded-md border border-focus/50 bg-panel px-3 py-1.5 font-semibold text-ink transition hover:border-focus hover:bg-raised disabled:opacity-50"
+                  >
+                    {zh
+                      ? "继续使用免费 Luau 脚本（复制）"
+                      : "Continue with free Luau script (Copy)"}
+                  </button>
+                )}
+                {onContinuePluginFree && (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => {
+                      dismissModal();
+                      onContinuePluginFree();
+                    }}
+                    className="rounded-md border border-line bg-panel px-2.5 py-1.5 font-medium text-ink-dim transition hover:border-focus hover:text-ink disabled:opacity-50"
+                  >
+                    {zh ? "复制免费插件 JSON" : "Copy Plugin JSON (Free)"}
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
       </div>
     </div>
   );

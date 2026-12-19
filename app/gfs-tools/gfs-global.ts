@@ -101,10 +101,15 @@ export interface GfRuntime {
   };
 }
 
+declare global {
+  interface Window {
+    GF?: GfRuntime;
+  }
+}
+
 export function getGF(): GfRuntime | null {
   if (typeof window === "undefined") return null;
-  const w = window as unknown as { GF?: GfRuntime };
-  return w.GF ?? null;
+  return window.GF || null;
 }
 
 export function extractCreditsTotal(me: GfMePayload | null | undefined): number {

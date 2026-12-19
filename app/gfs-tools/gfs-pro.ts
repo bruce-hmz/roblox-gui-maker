@@ -178,7 +178,10 @@ export async function claimPendingGfsPurchase(): Promise<GfsUnlockSnapshot> {
 
   const me = await gf.me().catch(() => null);
   let credits = extractCreditsTotal(me);
-  let unlocked = await gf.credits.unlocked().catch(() => ({} as Record<string, { amount: number; at: number }>));
+  let unlocked =
+    me && (me.logged_in || me.member || credits > 0)
+      ? await gf.credits.unlocked().catch(() => ({} as Record<string, { amount: number; at: number }>))
+      : ({} as Record<string, { amount: number; at: number }>);
 
   const pending = loadPendingGfsPurchase();
   if (pending && pending.purpose === "credits_only") {

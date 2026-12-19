@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Monitor,
@@ -22,7 +22,92 @@ import {
   Radio,
 } from "lucide-react";
 import type { DeviceKind } from "./catalog";
+import { extractCreditsTotal, getGF } from "../gfs-tools/gfs-global";
 import { getSiteLogoSrc } from "../lib/site-assets";
+import { trackEvent } from "../lib/track";
+
+function GfsToolbarAuthChip() {
+  const [auth, setAuth] = useState<{
+    loggedIn: boolean;
+    credits: number;
+    hasPro: boolean;
+  }>({
+    loggedIn: false,
+    credits: 0,
+    hasPro: false,
+  });
+
+  useEffect(() => {
+    let active = true;
+    async function syncAccount() {
+      const gf = getGF();
+      if (!gf?.me) return;
+      const me = await gf.me().catch(() => null);
+      const credits = extractCreditsTotal(me);
+      const unlocked =
+        me && (me.logged_in || me.member || credits > 0) && gf.credits?.unlocked
+          ? await gf.credits.unlocked().catch(() => ({}))
+          : {};
+      if (!active) return;
+      const keys = Object.keys(unlocked || {});
+      const hasPro =
+        Boolean((unlocked as Record<string, unknown>)?.["pro:all-access"]) ||
+        keys.some((k) => k.startsWith("pro:starter:"));
+      setAuth({
+        loggedIn: Boolean(me?.logged_in),
+        credits,
+        hasPro,
+      });
+    }
+    void syncAccount();
+    const onUpdate = () => {
+      void syncAccount();
+    };
+    window.addEventListener("gf:me", onUpdate);
+    document.addEventListener("gf:me", onUpdate);
+    document.addEventListener("gf:pay-complete", onUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener("gf:me", onUpdate);
+      document.removeEventListener("gf:me", onUpdate);
+      document.removeEventListener("gf:pay-complete", onUpdate);
+    };
+  }, []);
+
+  if (auth.loggedIn) {
+    return (
+      <a
+        href="/pricing"
+        data-rgm-injected="toolbar-auth"
+        data-rgm-react-auth="1"
+        title="Your AI credits & Studio Pro access"
+        style={{ width: "6.75rem" }}
+        className="flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-raised px-2 text-xs font-medium text-ink-dim transition hover:border-focus hover:text-ink"
+      >
+        {(auth.hasPro ? "Pro · " : "") + auth.credits + " AI cr"}
+      </a>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      data-rgm-injected="toolbar-auth"
+      data-rgm-react-auth="1"
+      title="Sign in with Google for 5 free AI GUI runs & cross-device credit sync"
+      onClick={() => {
+        trackEvent("google_login_click", { source: "editor_toolbar", locale: "en" });
+        const gf = getGF();
+        if (gf?.login) void gf.login();
+        else window.location.assign("/pricing");
+      }}
+      style={{ width: "6.75rem" }}
+      className="flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-focus/50 bg-panel-raised px-2 text-xs font-semibold text-focus transition hover:bg-focus/15"
+    >
+      Sign in · +5 AI
+    </button>
+  );
+}
 
 const DEVICES: { id: DeviceKind; label: string; icon: typeof Monitor }[] = [
   { id: "desktop", label: "Desktop", icon: Monitor },
@@ -296,22 +381,7 @@ export const Toolbar = memo(function Toolbar({
             <span>{exportingRbxmx ? "Exporting…" : "Export .rbxmx"}</span>
           </button>
         )}
-        {process.env.NEXT_PUBLIC_GFS_RUNTIME === "1" && (
-          <button
-            type="button"
-            data-rgm-injected="toolbar-auth"
-            title="Sign in with Google for 5 free AI GUI runs & cross-device credit sync"
-            onClick={() => {
-              const gf = (window as { GF?: { login?: () => void } }).GF;
-              if (gf && typeof gf.login === "function") gf.login();
-              else window.location.assign("/pricing");
-            }}
-            style={{ width: "6.75rem" }}
-            className="flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-focus/50 bg-panel-raised px-2 text-xs font-semibold text-focus transition hover:bg-focus/15"
-          >
-            Sign in · +5 AI
-          </button>
-        )}
+        {process.env.NEXT_PUBLIC_GFS_RUNTIME === "1" && <GfsToolbarAuthChip />}
       </div>
       {importError && (
         <div
