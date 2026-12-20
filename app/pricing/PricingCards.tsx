@@ -184,7 +184,7 @@ export function PricingCards({ locale = "en" }: { locale?: Locale }) {
             disabled={authState.loggedIn}
             onClick={() => {
               const gf = getGF();
-              if (gf?.login) void gf.login();
+              if (gf?.login) Promise.resolve(gf.login()).catch(() => {});
             }}
             className={
               authState.loggedIn

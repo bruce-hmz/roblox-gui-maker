@@ -97,7 +97,7 @@ function GfsToolbarAuthChip() {
       onClick={() => {
         trackEvent("google_login_click", { source: "editor_toolbar", locale: "en" });
         const gf = getGF();
-        if (gf?.login) void gf.login();
+        if (gf?.login) Promise.resolve(gf.login()).catch(() => {});
         else window.location.assign("/pricing");
       }}
       style={{ width: "6.75rem" }}

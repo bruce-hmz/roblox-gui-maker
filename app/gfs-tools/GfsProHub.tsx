@@ -141,7 +141,7 @@ export function GfsProHub({ mode, kitSlug, locale = "en" }: GfsProHubProps) {
           {!snapshot.loggedIn && (
             <button
               type="button"
-              onClick={() => void getGF()?.login?.()}
+              onClick={() => Promise.resolve(getGF()?.login?.()).catch(() => {})}
               className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 font-semibold text-ink hover:border-focus transition"
             >
               <LogIn className="h-3.5 w-3.5" />

@@ -39,6 +39,7 @@ export const GUI_EDITOR_MOUNT_HTML =
   "</div>" +
   '<div style="display:flex;gap:0.5rem"><div class="rgm-skel-bar" style="flex:1;height:2.125rem;border-radius:0.5rem"></div><div class="rgm-skel-bar" style="width:6rem;height:2.125rem;border-radius:0.5rem"></div></div>' +
   '<div class="rgm-skel-bar" style="height:2.25rem;border-radius:0.5rem"></div>' +
+  '<div class="rgm-skel-bar" style="width:9.5rem;height:1.25rem;border-radius:0.375rem"></div>' +
   '<div class="rgm-skel-bar" style="width:100%;max-width:28rem;margin:0 auto;aspect-ratio:16/9;border-radius:0.75rem"></div>' +
   '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.5rem"><div class="rgm-skel-bar" style="height:2.5rem;border-radius:0.5rem"></div><div class="rgm-skel-bar" style="height:2.5rem;border-radius:0.5rem"></div><div class="rgm-skel-bar" style="height:2.5rem;border-radius:0.5rem"></div><div class="rgm-skel-bar" style="height:2.5rem;border-radius:0.5rem"></div><div class="rgm-skel-bar" style="grid-column:span 2 / span 2;height:2.5rem;border-radius:0.5rem"></div></div>' +
   '<div class="rgm-skel-bar" style="height:2.375rem;border-radius:0.75rem"></div>' +
@@ -49,10 +50,14 @@ export const GUI_EDITOR_MOUNT_HTML =
   '<div class="rgm-skel-bar" style="width:6.25rem;height:2rem"></div>' +
   '<div style="display:flex;align-items:center;gap:0.5rem"><div class="rgm-skel-bar" style="width:6rem;height:2rem"></div><div class="rgm-skel-bar" style="width:7.5rem;height:2rem"></div></div>' +
   "</div>" +
+  '<div style="height:1.75rem;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;padding:0 0.75rem;background:#1b1d23;border-bottom:1px solid #2e3139">' +
+  '<div style="display:flex;align-items:center;gap:0.5rem"><div class="rgm-skel-bar" style="width:5.5rem;height:1.125rem"></div><div class="rgm-skel-bar" style="width:6.5rem;height:1.125rem"></div></div>' +
+  '<div class="rgm-skel-bar" style="width:9rem;height:0.875rem"></div>' +
+  "</div>" +
   '<div style="flex:1;min-height:0;display:flex">' +
-  '<div style="width:18rem;flex-shrink:0;background:#1b1d23;border-right:1px solid #2e3139;padding:0.75rem;display:flex;flex-direction:column;gap:0.5rem"><div class="rgm-skel-bar" style="height:1.75rem"></div><div class="rgm-skel-bar" style="height:2rem"></div><div class="rgm-skel-bar" style="height:2rem"></div><div class="rgm-skel-bar" style="height:2rem"></div></div>' +
+  '<div class="rgm-ed-skel-side" style="flex-shrink:0;background:#1b1d23;border-right:1px solid #2e3139;padding:0.75rem;flex-direction:column;gap:0.5rem"><div class="rgm-skel-bar" style="height:1.75rem"></div><div class="rgm-skel-bar" style="height:2rem"></div><div class="rgm-skel-bar" style="height:2rem"></div><div class="rgm-skel-bar" style="height:2rem"></div></div>' +
   '<div style="flex:1;min-width:0;display:flex;flex-direction:column;background:#131418"><div style="height:2.25rem;flex-shrink:0;border-bottom:1px solid #2e3139;background:#1b1d23"></div><div style="flex:1;display:grid;place-items:center;padding:1.5rem"><div style="width:100%;max-width:860px;aspect-ratio:16/9;border-radius:0.75rem;background:#131418;border:1px solid #3c404b"></div></div></div>' +
-  '<div style="width:18rem;flex-shrink:0;background:#1b1d23;border-left:1px solid #2e3139;padding:0.75rem;display:flex;flex-direction:column;gap:0.625rem"><div class="rgm-skel-bar" style="height:1.75rem"></div><div class="rgm-skel-bar" style="height:2.5rem"></div><div class="rgm-skel-bar" style="height:2.5rem"></div><div class="rgm-skel-bar" style="height:2.5rem"></div></div>' +
+  '<div class="rgm-ed-skel-side" style="flex-shrink:0;background:#1b1d23;border-left:1px solid #2e3139;padding:0.75rem;flex-direction:column;gap:0.625rem"><div class="rgm-skel-bar" style="height:1.75rem"></div><div class="rgm-skel-bar" style="height:2.5rem"></div><div class="rgm-skel-bar" style="height:2.5rem"></div><div class="rgm-skel-bar" style="height:2.5rem"></div></div>' +
   "</div>" +
   '<div style="height:13rem;flex-shrink:0;background:#1b1d23;border-top:1px solid #2e3139;display:flex;flex-direction:column"><div style="height:2.25rem;flex-shrink:0;border-bottom:1px solid #2e3139"></div><div style="padding:1rem;display:flex;flex-direction:column;gap:0.5rem"><div class="rgm-skel-bar" style="width:45%;height:0.75rem"></div><div class="rgm-skel-bar" style="width:65%;height:0.75rem"></div><div class="rgm-skel-bar" style="width:55%;height:0.75rem"></div></div></div>' +
   "</div>" +
@@ -124,13 +129,17 @@ function makeToolMountCss(toolKey, mobileMinH, desktopMinH) {
   ].join("\n");
 }
 
+// All tool mount skeletons & utility classes are consolidated in theme/style.css
+// (under inline_css: "auto" < 14KB gzip) so tool.css stays "" and GeFeiSites
+// emits zero render-blocking /_s/t-*.css external stylesheets.
 export const TOOLS = [
   {
     key: "gui-editor",
     title: "Roblox GUI Editor — Drag, Drop & Export Clean Luau",
     libs: [...REACT_LIBS, FFLATE_LIB],
     html: `${PAID_NOTICES_HTML}\n${GUI_EDITOR_MOUNT_HTML}`,
-    css: GUI_EDITOR_MOUNT_CSS,
+    css: "",
+    mountCss: GUI_EDITOR_MOUNT_CSS,
     entryCode: `
 import { Editor } from "./app/editor/Editor";
 const el = root.querySelector("[data-rgm-mount]");
@@ -142,7 +151,8 @@ if (el) window.ReactDOM.createRoot(el).render(window.React.createElement(Editor,
     title: "Roblox UDim2 UI Sizer & Asset ID Previewer",
     libs: REACT_LIBS,
     html: makeToolMountHtml("rgm-ui-sizer-mount"),
-    css: makeToolMountCss("ui-sizer", 1950, 840),
+    css: "",
+    mountCss: makeToolMountCss("ui-sizer", 1950, 840),
     entryCode: `
 import { UiSizerTool } from "./app/tools/ui-sizer/UiSizerTool";
 const el = root.querySelector("[data-rgm-mount]");
@@ -155,7 +165,8 @@ if (el) window.ReactDOM.createRoot(el).render(window.React.createElement(UiSizer
     title: "Roblox Game Thumbnail & Icon Maker",
     libs: REACT_LIBS,
     html: `${PAID_NOTICES_HTML}\n${makeToolMountHtml("rgm-thumbnail-mount")}`,
-    css: makeToolMountCss("thumbnail-maker", 1950, 940),
+    css: "",
+    mountCss: makeToolMountCss("thumbnail-maker", 1950, 940),
     entryCode: `
 import { ThumbnailMaker } from "./app/tools/thumbnail/ThumbnailMaker";
 const el = root.querySelector("[data-rgm-mount]");
@@ -168,7 +179,8 @@ if (el) window.ReactDOM.createRoot(el).render(window.React.createElement(Thumbna
     title: "Roblox Shirt & Pants Template Maker (585x559)",
     libs: REACT_LIBS,
     html: makeToolMountHtml("rgm-shirt-maker-mount"),
-    css: makeToolMountCss("shirt-template-maker", 2200, 1280),
+    css: "",
+    mountCss: makeToolMountCss("shirt-template-maker", 2200, 1280),
     entryCode: `
 import { ShirtStudio } from "./app/tools/shirt/ShirtStudio";
 const el = root.querySelector("[data-rgm-mount]");
@@ -181,7 +193,8 @@ if (el) window.ReactDOM.createRoot(el).render(window.React.createElement(ShirtSt
     title: "Roblox 3D R6 Shirt & Pants Tester",
     libs: REACT_LIBS,
     html: makeToolMountHtml("rgm-shirt-tester-mount"),
-    css: makeToolMountCss("shirt-tester", 1850, 1060),
+    css: "",
+    mountCss: makeToolMountCss("shirt-tester", 1850, 1060),
     entryCode: `
 import { ShirtStudio } from "./app/tools/shirt/ShirtStudio";
 const el = root.querySelector("[data-rgm-mount]");
@@ -194,7 +207,8 @@ if (el) window.ReactDOM.createRoot(el).render(window.React.createElement(ShirtSt
     title: "Roblox Gamepass & Shop Badge Icon Maker (512x512)",
     libs: [...REACT_LIBS, FFLATE_LIB],
     html: `${PAID_NOTICES_HTML}\n${makeToolMountHtml("rgm-icon-maker-mount")}`,
-    css: makeToolMountCss("gamepass-icon-maker", 2100, 960),
+    css: "",
+    mountCss: makeToolMountCss("gamepass-icon-maker", 2100, 960),
     entryCode: `
 import { GamepassIconMaker } from "./app/gamepass-icon-maker/GamepassIconMaker";
 const el = root.querySelector("[data-rgm-mount]");
@@ -207,7 +221,8 @@ if (el) window.ReactDOM.createRoot(el).render(window.React.createElement(Gamepas
     title: "Roblox Avatar Outfit Ideas & Catalog IDs",
     libs: REACT_LIBS,
     html: makeToolMountHtml("rgm-avatar-mount"),
-    css: makeToolMountCss("avatar-gallery", 1200, 920),
+    css: "",
+    mountCss: makeToolMountCss("avatar-gallery", 1200, 920),
     entryCode: `
 import { AvatarGallery } from "./app/avatar/AvatarGallery";
 import { looksForSpoke } from "./app/avatar/data";
@@ -225,7 +240,8 @@ if (el) window.ReactDOM.createRoot(el).render(window.React.createElement(AvatarG
     title: "Studio Pro Pass & UI Kit Bundle Hub",
     libs: [...REACT_LIBS, FFLATE_LIB],
     html: `${PAID_NOTICES_HTML}\n${PRO_HUB_MOUNT_HTML}`,
-    css: PRO_HUB_MOUNT_CSS,
+    css: "",
+    mountCss: PRO_HUB_MOUNT_CSS,
     entryCode: `
 import { GfsProHub } from "./app/gfs-tools/GfsProHub";
 const el = root.querySelector("[data-rgm-mount]");
@@ -439,9 +455,7 @@ export async function buildGfsTools({
         }
         if (fs.existsSync(existingCssPath)) {
           const existingCss = fs.readFileSync(existingCssPath, "utf8").trimEnd();
-          if (existingCss) {
-            finalCss = existingCss;
-          }
+          finalCss = existingCss ? existingCss + "\n" : "";
         }
         if (
           finalHtml.includes("data-gf-if-pending") &&
@@ -452,8 +466,8 @@ export async function buildGfsTools({
             '$1\n<div data-gf-if-failed hidden class="mb-4 rounded-xl border border-danger/40 bg-danger/10 px-4 py-3 text-xs text-danger">Checkout was not completed — no credits were charged.</div>'
           );
         }
-        if (!finalCss.includes("min-w-\\[200px\\]")) {
-          finalCss = (finalCss ? finalCss + SHARED_EXTRA_CSS : SHARED_EXTRA_CSS.trimStart()) + "\n";
+        if (finalCss && !finalCss.includes("min-w-\\[200px\\]")) {
+          finalCss = finalCss.trimEnd() + SHARED_EXTRA_CSS + "\n";
         }
 
         fs.writeFileSync(

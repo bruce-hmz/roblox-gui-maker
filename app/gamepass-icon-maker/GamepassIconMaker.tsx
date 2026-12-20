@@ -722,7 +722,7 @@ export function GamepassIconMaker({ locale = "en" }: { locale?: Locale }) {
                     {aiError.needsLogin && (
                       <button
                         type="button"
-                        onClick={() => void getGF()?.login?.()}
+                        onClick={() => Promise.resolve(getGF()?.login?.()).catch(() => {})}
                         className="rounded-lg bg-primary px-3 py-1 font-semibold text-on-primary"
                       >
                         {zh ? "Google 登录 (+5 积分)" : "Sign in (+5 Free Credits)"}

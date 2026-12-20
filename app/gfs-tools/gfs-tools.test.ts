@@ -245,6 +245,10 @@ describe("gfs-pro", () => {
       primary: "stripe",
       secondary: null,
     });
+    expect(resolveCheckoutProviders(undefined)).toEqual({
+      primary: "stripe",
+      secondary: "waffo",
+    });
   });
 
   it("forwards explicit provider (stripe / waffo) to GF.pay.buy when user lacks credits", async () => {

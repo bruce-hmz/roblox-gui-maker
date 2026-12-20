@@ -68,8 +68,11 @@ export interface LivePlanPricing {
 export function resolveCheckoutProviders(
   providers?: CheckoutProvider[]
 ): { primary: CheckoutProvider; secondary: CheckoutProvider | null } {
-  const hasStripe = Boolean(providers?.includes("stripe"));
-  const hasWaffo = Boolean(providers?.includes("waffo"));
+  if (!providers || providers.length === 0) {
+    return { primary: "stripe", secondary: "waffo" };
+  }
+  const hasStripe = Boolean(providers.includes("stripe"));
+  const hasWaffo = Boolean(providers.includes("waffo"));
   if (hasStripe && hasWaffo) return { primary: "stripe", secondary: "waffo" };
   if (hasStripe) return { primary: "stripe", secondary: null };
   return { primary: "waffo", secondary: null };
