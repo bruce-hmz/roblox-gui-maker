@@ -22,33 +22,45 @@ import {
   Radio,
 } from "lucide-react";
 import type { DeviceKind } from "./catalog";
+import { extractCreditsTotal, getGF } from "../gfs-tools/gfs-global";
 import { getSiteLogoSrc } from "../lib/site-assets";
 import { trackEvent } from "../lib/track";
-import { extractCreditsTotal, getGF } from "../gfs-tools/gfs-global";
-
-function ToolbarAuthChip() {
-  const [state, setState] = useState({ loggedIn: false, credits: 0, hasPro: false });
+function GfsToolbarAuthChip() {
+  const [auth, setAuth] = useState<{
+    loggedIn: boolean;
+    credits: number;
+    hasPro: boolean;
+  }>({
+    loggedIn: false,
+    credits: 0,
+    hasPro: false,
+  });
 
   useEffect(() => {
     let active = true;
-    async function sync() {
+    async function syncAccount() {
       const gf = getGF();
       if (!gf?.me) return;
       const me = await gf.me().catch(() => null);
       const credits = extractCreditsTotal(me);
       const unlocked =
         me && (me.logged_in || me.member || credits > 0) && gf.credits?.unlocked
-          ? await gf.credits.unlocked().catch(() => ({} as Record<string, { amount: number; at: number }>))
-          : ({} as Record<string, { amount: number; at: number }>);
+          ? await gf.credits.unlocked().catch(() => ({}))
+          : {};
       if (!active) return;
       const keys = Object.keys(unlocked || {});
       const hasPro =
-        Boolean(unlocked["pro:all-access"]) || keys.some((k) => k.startsWith("pro:starter:"));
-      setState({ loggedIn: Boolean(me?.logged_in), credits, hasPro });
+        Boolean((unlocked as Record<string, unknown>)?.["pro:all-access"]) ||
+        keys.some((k) => k.startsWith("pro:starter:"));
+      setAuth({
+        loggedIn: Boolean(me?.logged_in),
+        credits,
+        hasPro,
+      });
     }
-    void sync();
+    void syncAccount();
     const onUpdate = () => {
-      void sync();
+      void syncAccount();
     };
     window.addEventListener("gf:me", onUpdate);
     document.addEventListener("gf:me", onUpdate);
@@ -61,7 +73,7 @@ function ToolbarAuthChip() {
     };
   }, []);
 
-  if (state.loggedIn) {
+  if (auth.loggedIn) {
     return (
       <a
         href="/pricing"
@@ -71,7 +83,7 @@ function ToolbarAuthChip() {
         style={{ width: "6.75rem" }}
         className="flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-raised px-2 text-xs font-medium text-ink-dim transition hover:border-focus hover:text-ink"
       >
-        {(state.hasPro ? "Pro · " : "") + state.credits + " AI cr"}
+        {(auth.hasPro ? "Pro · " : "") + auth.credits + " AI cr"}
       </a>
     );
   }
@@ -85,7 +97,7 @@ function ToolbarAuthChip() {
       onClick={() => {
         trackEvent("google_login_click", { source: "editor_toolbar", locale: "en" });
         const gf = getGF();
-        if (gf && typeof gf.login === "function") void gf.login();
+        if (gf?.login) void gf.login();
         else window.location.assign("/pricing");
       }}
       style={{ width: "6.75rem" }}
@@ -368,7 +380,7 @@ export const Toolbar = memo(function Toolbar({
             <span>{exportingRbxmx ? "Exporting…" : "Export .rbxmx"}</span>
           </button>
         )}
-        {process.env.NEXT_PUBLIC_GFS_RUNTIME === "1" && <ToolbarAuthChip />}
+        {process.env.NEXT_PUBLIC_GFS_RUNTIME === "1" && <GfsToolbarAuthChip />}
       </div>
       {importError && (
         <div

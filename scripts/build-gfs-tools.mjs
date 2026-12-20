@@ -340,6 +340,23 @@ export function assertGfsBundleSafety(toolKey, js, html = "") {
   if (js.includes('"/zh/editor"') || js.includes("'/zh/editor'")) {
     throw new Error(`Tool ${toolKey} references nonexistent route "/zh/editor"; use "/editor"`);
   }
+  if (/\bGFS\b/.test(js) || /gefeisites/i.test(js)) {
+    throw new Error(`Tool ${toolKey} leaked engine identifier GFS/GeFeiSites (triggers stealth_gf_name)`);
+  }
+  if (/\bGF\?(?!\.)/.test(js)) {
+    throw new Error(
+      `Tool ${toolKey} uses "GF?" / "GF??" syntax that stealth rewriter cannot rename; use "var api = window.GF;" instead`
+    );
+  }
+  for (const m of js.matchAll(/window\.GF/g)) {
+    const prev = m.index > 0 ? js[m.index - 1] : " ";
+    const next = js[m.index + "window.GF".length] ?? ";";
+    if (!/[=(\s]/.test(prev) || !/[;.\s)]/.test(next)) {
+      throw new Error(
+        `Tool ${toolKey} has unspaced "${prev}window.GF${next}" that stealth rewriter cannot rename; surround with whitespace/semicolon`
+      );
+    }
+  }
 }
 
 export async function buildGfsTools({
@@ -397,7 +414,12 @@ export async function buildGfsTools({
         plugins: [sharedPlugin],
       });
 
-      const js = res.outputFiles[0]?.text ?? "";
+      const rawJs = res.outputFiles[0]?.text ?? "";
+      // Preserve whitespace around "var api = window.GF;" so GeFeiSites stealth rewriter always recognizes window.GF.
+      const js = rawJs.replace(
+        /return typeof window>"u"\?null:window\.GF\|\|null/g,
+        'if(typeof window>"u")return null;var api = window.GF;return api || null'
+      );
       assertGfsBundleSafety(tool.key, js, tool.html);
 
       let finalHtml = tool.html;

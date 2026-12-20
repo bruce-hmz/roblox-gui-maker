@@ -270,7 +270,7 @@ export async function uploadImageSourceForAiEdit(
 ): Promise<string> {
   const gf = getGF();
   if (!gf?.ai?.upload) {
-    throw new Error("Upload runtime is unavailable.");
+    throw new Error("Image upload runtime is unavailable.");
   }
 
   const response = await fetch(sourceUrl);
