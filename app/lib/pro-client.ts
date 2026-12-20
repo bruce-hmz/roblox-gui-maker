@@ -56,11 +56,23 @@ export function clearClientProStatus(): void {
 }
 
 export type PurchasePurpose = "kit_unlock" | "credits_only";
+export type CheckoutProvider = "stripe" | "waffo";
 
 export interface LivePlanPricing {
   priceDisplay: string;
   priceCents: number;
   credits: number;
+  providers?: CheckoutProvider[];
+}
+
+export function resolveCheckoutProviders(
+  providers?: CheckoutProvider[]
+): { primary: CheckoutProvider; secondary: CheckoutProvider | null } {
+  const hasStripe = Boolean(providers?.includes("stripe"));
+  const hasWaffo = Boolean(providers?.includes("waffo"));
+  if (hasStripe && hasWaffo) return { primary: "stripe", secondary: "waffo" };
+  if (hasStripe) return { primary: "stripe", secondary: null };
+  return { primary: "waffo", secondary: null };
 }
 
 export async function fetchLivePlanPricing(): Promise<Partial<Record<ProPlanId, LivePlanPricing>>> {
@@ -71,6 +83,7 @@ export async function startProCheckout(options: {
   plan: ProPlanId;
   kitSlug?: string;
   purpose?: PurchasePurpose;
+  provider?: CheckoutProvider;
   returnPath: string;
   locale?: "en" | "zh";
 }): Promise<{ ok: true; checkoutUrl: string } | { ok: false; message: string }> {

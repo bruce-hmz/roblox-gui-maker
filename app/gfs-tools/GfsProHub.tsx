@@ -132,7 +132,7 @@ export function GfsProHub({ mode, kitSlug, locale = "en" }: GfsProHubProps) {
           ) : (
             <span className="text-ink-dim">
               {zh
-                ? "支持免登录直接通过 Waffo 结账；也可登录谷歌账号跨设备同步已购包。"
+                ? "支持免登录直接安全结账；也可登录谷歌账号跨设备同步已购包。"
                 : "Checkout directly without creating an account, or sign in with Google to sync purchases across devices."}
             </span>
           )}

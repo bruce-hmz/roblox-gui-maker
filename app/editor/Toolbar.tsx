@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Monitor,
@@ -23,6 +23,78 @@ import {
 } from "lucide-react";
 import type { DeviceKind } from "./catalog";
 import { getSiteLogoSrc } from "../lib/site-assets";
+import { trackEvent } from "../lib/track";
+import { extractCreditsTotal, getGF } from "../gfs-tools/gfs-global";
+
+function ToolbarAuthChip() {
+  const [state, setState] = useState({ loggedIn: false, credits: 0, hasPro: false });
+
+  useEffect(() => {
+    let active = true;
+    async function sync() {
+      const gf = getGF();
+      if (!gf?.me) return;
+      const me = await gf.me().catch(() => null);
+      const credits = extractCreditsTotal(me);
+      const unlocked =
+        me && (me.logged_in || me.member || credits > 0) && gf.credits?.unlocked
+          ? await gf.credits.unlocked().catch(() => ({} as Record<string, { amount: number; at: number }>))
+          : ({} as Record<string, { amount: number; at: number }>);
+      if (!active) return;
+      const keys = Object.keys(unlocked || {});
+      const hasPro =
+        Boolean(unlocked["pro:all-access"]) || keys.some((k) => k.startsWith("pro:starter:"));
+      setState({ loggedIn: Boolean(me?.logged_in), credits, hasPro });
+    }
+    void sync();
+    const onUpdate = () => {
+      void sync();
+    };
+    window.addEventListener("gf:me", onUpdate);
+    document.addEventListener("gf:me", onUpdate);
+    document.addEventListener("gf:pay-complete", onUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener("gf:me", onUpdate);
+      document.removeEventListener("gf:me", onUpdate);
+      document.removeEventListener("gf:pay-complete", onUpdate);
+    };
+  }, []);
+
+  if (state.loggedIn) {
+    return (
+      <a
+        href="/pricing"
+        data-rgm-injected="toolbar-auth"
+        data-rgm-react-auth="1"
+        title="Your AI credits & Studio Pro access"
+        style={{ width: "6.75rem" }}
+        className="flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-line bg-raised px-2 text-xs font-medium text-ink-dim transition hover:border-focus hover:text-ink"
+      >
+        {(state.hasPro ? "Pro · " : "") + state.credits + " AI cr"}
+      </a>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      data-rgm-injected="toolbar-auth"
+      data-rgm-react-auth="1"
+      title="Sign in with Google for 5 free AI GUI runs & cross-device credit sync"
+      onClick={() => {
+        trackEvent("google_login_click", { source: "editor_toolbar", locale: "en" });
+        const gf = getGF();
+        if (gf && typeof gf.login === "function") void gf.login();
+        else window.location.assign("/pricing");
+      }}
+      style={{ width: "6.75rem" }}
+      className="flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-focus/50 bg-panel-raised px-2 text-xs font-semibold text-focus transition hover:bg-focus/15"
+    >
+      Sign in · +5 AI
+    </button>
+  );
+}
 
 const DEVICES: { id: DeviceKind; label: string; icon: typeof Monitor }[] = [
   { id: "desktop", label: "Desktop", icon: Monitor },
@@ -82,7 +154,7 @@ export const Toolbar = memo(function Toolbar({
   studioSyncPushing = false,
 }: Props) {
   return (
-    <header className="relative h-12 shrink-0 flex items-center justify-between px-4 bg-panel border-b border-line select-none">
+    <header style={{ flexWrap: "wrap", height: "auto", minHeight: 48, paddingBlock: 4, gap: 4 }} className="relative h-12 shrink-0 flex items-center justify-between px-4 bg-panel border-b border-line select-none">
       <div className="flex shrink-0 items-center gap-2 xl:gap-3">
         <Link href="/" className="flex items-center gap-2 hover:opacity-90 transition-opacity">
           <span className="grid place-items-center w-9 h-9 shrink-0">
@@ -143,7 +215,7 @@ export const Toolbar = memo(function Toolbar({
         })}
       </div>
 
-      <div className="flex shrink-0 items-center gap-1 xl:gap-2">
+      <div style={{ flexWrap: "wrap", maxWidth: "100%" }} className="flex shrink-0 items-center gap-1 xl:gap-2">
         <button
           onClick={onPreview}
           aria-label={previewing ? "Stop preview" : "Preview"}
@@ -296,22 +368,7 @@ export const Toolbar = memo(function Toolbar({
             <span>{exportingRbxmx ? "Exporting…" : "Export .rbxmx"}</span>
           </button>
         )}
-        {process.env.NEXT_PUBLIC_GFS_RUNTIME === "1" && (
-          <button
-            type="button"
-            data-rgm-injected="toolbar-auth"
-            title="Sign in with Google for 5 free AI GUI runs & cross-device credit sync"
-            onClick={() => {
-              const gf = (window as { GF?: { login?: () => void } }).GF;
-              if (gf && typeof gf.login === "function") gf.login();
-              else window.location.assign("/pricing");
-            }}
-            style={{ width: "6.75rem" }}
-            className="flex h-8 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md border border-focus/50 bg-panel-raised px-2 text-xs font-semibold text-focus transition hover:bg-focus/15"
-          >
-            Sign in · +5 AI
-          </button>
-        )}
+        {process.env.NEXT_PUBLIC_GFS_RUNTIME === "1" && <ToolbarAuthChip />}
       </div>
       {importError && (
         <div

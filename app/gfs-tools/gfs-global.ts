@@ -58,6 +58,7 @@ export interface GfPayProductInfo {
   currency: string;
   credits?: number;
   buyable?: boolean;
+  providers?: string[];
 }
 
 export interface GfRuntime {
@@ -103,8 +104,9 @@ export interface GfRuntime {
 
 export function getGF(): GfRuntime | null {
   if (typeof window === "undefined") return null;
-  const w = window as unknown as { GF?: GfRuntime };
-  return w.GF ?? null;
+  const api = (window as unknown as { GF?: GfRuntime }).GF;
+  if (!api) return null;
+  return api;
 }
 
 export function extractCreditsTotal(me: GfMePayload | null | undefined): number {

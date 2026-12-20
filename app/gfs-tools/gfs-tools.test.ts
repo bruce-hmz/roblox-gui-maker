@@ -3,7 +3,9 @@ import { buildSceneFromGfsOutput, generateGuiScene } from "./gfs-ai";
 import {
   claimPendingGfsPurchase,
   clearPendingGfsPurchase,
+  fetchLivePlanPricing,
   loadClientProStatus,
+  resolveCheckoutProviders,
   savePendingGfsPurchase,
   startProCheckout,
   starterUnlockKey,
@@ -182,7 +184,70 @@ describe("gfs-pro", () => {
     expect(loadClientProStatus()?.plan).toBe("starter_rbxmx");
   });
 
-  it("invokes GF.pay.buy with waffo when user lacks credits", async () => {
+  it("skips GF.credits.unlocked for anonymous visitors to avoid HTTP 401 console errors", async () => {
+    const unlocked = vi.fn().mockResolvedValue({});
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: () => null,
+        setItem: () => {},
+        removeItem: () => {},
+      },
+      GF: {
+        me: vi.fn().mockResolvedValue({ logged_in: false, credits: 0 }),
+        credits: { unlocked, spend: vi.fn() },
+      },
+    });
+    const snap = await claimPendingGfsPurchase();
+    expect(snap.loggedIn).toBe(false);
+    expect(unlocked).not.toHaveBeenCalled();
+  });
+
+  it("merges live checkout providers from GF.pay.products() and prioritizes Stripe with Waffo fallback", async () => {
+    const products = vi.fn().mockImplementation((opts?: { all?: boolean }) => {
+      if (opts?.all) {
+        return Promise.resolve([
+          { key: "starter-pass", name: "Starter", price: 490, currency: "usd", credits: 150 },
+          { key: "all-access-pass", name: "All-Access", price: 1490, currency: "usd", credits: 450 },
+        ]);
+      }
+      return Promise.resolve([
+        {
+          key: "starter-pass",
+          name: "Starter",
+          price: 490,
+          currency: "usd",
+          credits: 150,
+          providers: ["waffo", "stripe"],
+        },
+        {
+          key: "all-access-pass",
+          name: "All-Access",
+          price: 1490,
+          currency: "usd",
+          credits: 450,
+          providers: ["waffo"],
+        },
+      ]);
+    });
+    vi.stubGlobal("window", { GF: { pay: { products } } });
+
+    const live = await fetchLivePlanPricing();
+    expect(live.starter_rbxmx?.providers).toEqual(["waffo", "stripe"]);
+    expect(resolveCheckoutProviders(live.starter_rbxmx?.providers)).toEqual({
+      primary: "stripe",
+      secondary: "waffo",
+    });
+    expect(resolveCheckoutProviders(live.pro_all_access?.providers)).toEqual({
+      primary: "waffo",
+      secondary: null,
+    });
+    expect(resolveCheckoutProviders(["stripe"])).toEqual({
+      primary: "stripe",
+      secondary: null,
+    });
+  });
+
+  it("forwards explicit provider (stripe / waffo) to GF.pay.buy when user lacks credits", async () => {
     const store = new Map<string, string>();
     const buy = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("window", {
@@ -205,12 +270,30 @@ describe("gfs-pro", () => {
       },
     });
 
-    const result = await startProCheckout({
+    const stripeRes = await startProCheckout({
+      plan: "pro_all_access",
+      provider: "stripe",
+      returnPath: "/pricing",
+      locale: "en",
+    });
+    expect(stripeRes.ok).toBe(true);
+    expect(buy).toHaveBeenCalledWith("all-access-pass", "stripe");
+
+    const waffoRes = await startProCheckout({
+      plan: "starter_rbxmx",
+      provider: "waffo",
+      returnPath: "/pricing",
+      locale: "en",
+    });
+    expect(waffoRes.ok).toBe(true);
+    expect(buy).toHaveBeenCalledWith("starter-pass", "waffo");
+
+    const defaultRes = await startProCheckout({
       plan: "pro_all_access",
       returnPath: "/pricing",
       locale: "en",
     });
-    expect(result.ok).toBe(true);
-    expect(buy).toHaveBeenCalledWith("all-access-pass", "waffo");
+    expect(defaultRes.ok).toBe(true);
+    expect(buy).toHaveBeenCalledWith("all-access-pass");
   });
 });

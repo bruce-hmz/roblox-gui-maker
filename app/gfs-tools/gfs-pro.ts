@@ -26,6 +26,7 @@ export type ClientProStatus = {
 };
 
 export type PurchasePurpose = "kit_unlock" | "credits_only";
+export type CheckoutProvider = "stripe" | "waffo";
 
 export type PendingGfsPurchase = {
   plan: ProPlanId;
@@ -38,6 +39,17 @@ export interface LivePlanPricing {
   priceDisplay: string;
   priceCents: number;
   credits: number;
+  providers?: CheckoutProvider[];
+}
+
+export function resolveCheckoutProviders(
+  providers?: CheckoutProvider[]
+): { primary: CheckoutProvider; secondary: CheckoutProvider | null } {
+  const hasStripe = Boolean(providers?.includes("stripe"));
+  const hasWaffo = Boolean(providers?.includes("waffo"));
+  if (hasStripe && hasWaffo) return { primary: "stripe", secondary: "waffo" };
+  if (hasStripe) return { primary: "stripe", secondary: null };
+  return { primary: "waffo", secondary: null };
 }
 
 export type GfsUnlockSnapshot = {
@@ -178,7 +190,10 @@ export async function claimPendingGfsPurchase(): Promise<GfsUnlockSnapshot> {
 
   const me = await gf.me().catch(() => null);
   let credits = extractCreditsTotal(me);
-  let unlocked = await gf.credits.unlocked().catch(() => ({} as Record<string, { amount: number; at: number }>));
+  const hasSession = Boolean(me && (me.logged_in || me.member || credits > 0));
+  let unlocked = hasSession
+    ? await gf.credits.unlocked().catch(() => ({} as Record<string, { amount: number; at: number }>))
+    : ({} as Record<string, { amount: number; at: number }>);
 
   const pending = loadPendingGfsPurchase();
   if (pending && pending.purpose === "credits_only") {
@@ -295,25 +310,48 @@ export async function fetchLivePlanPricing(): Promise<Partial<Record<ProPlanId, 
   const gf = getGF();
   if (!gf?.pay?.products) return {};
   try {
-    const products = await gf.pay.products({ all: true });
-    if (!Array.isArray(products)) return {};
+    const [liveProducts, catalogProducts] = await Promise.all([
+      gf.pay.products().catch(() => []),
+      gf.pay.products({ all: true }).catch(() => []),
+    ]);
+    const providersByKey = new Map<string, CheckoutProvider[]>();
+    if (Array.isArray(liveProducts)) {
+      for (const item of liveProducts) {
+        if (!item || !Array.isArray(item.providers)) continue;
+        const filtered = item.providers.filter(
+          (p): p is CheckoutProvider => p === "stripe" || p === "waffo"
+        );
+        if (filtered.length > 0) {
+          providersByKey.set(String(item.key || ""), filtered);
+        }
+      }
+    }
+    const products =
+      Array.isArray(catalogProducts) && catalogProducts.length > 0
+        ? catalogProducts
+        : Array.isArray(liveProducts)
+          ? liveProducts
+          : [];
     const out: Partial<Record<ProPlanId, LivePlanPricing>> = {};
     for (const p of products) {
       if (!p || typeof p.price !== "number") continue;
       const key = String(p.key || "");
       const cents = Math.round(p.price);
       const display = `${String(p.currency || "USD").toUpperCase()} ${(cents / 100).toFixed(2)}`;
+      const providers = providersByKey.get(key);
       if (key === PRODUCT_KEY_BY_PLAN.starter_rbxmx) {
         out.starter_rbxmx = {
           priceDisplay: display,
           priceCents: cents,
           credits: typeof p.credits === "number" ? p.credits : 150,
+          ...(providers ? { providers } : {}),
         };
       } else if (key === PRODUCT_KEY_BY_PLAN.pro_all_access) {
         out.pro_all_access = {
           priceDisplay: display,
           priceCents: cents,
           credits: typeof p.credits === "number" ? p.credits : 450,
+          ...(providers ? { providers } : {}),
         };
       }
     }
@@ -327,6 +365,7 @@ export async function startProCheckout(options: {
   plan: ProPlanId;
   kitSlug?: string;
   purpose?: PurchasePurpose;
+  provider?: CheckoutProvider;
   returnPath: string;
   locale?: "en" | "zh";
 }): Promise<{ ok: true; checkoutUrl: string } | { ok: false; message: string }> {
@@ -379,7 +418,11 @@ export async function startProCheckout(options: {
   }
 
   try {
-    await gf.pay.buy(productKey, "waffo");
+    if (options.provider) {
+      await gf.pay.buy(productKey, options.provider);
+    } else {
+      await gf.pay.buy(productKey);
+    }
     return { ok: true, checkoutUrl: "" };
   } catch (err) {
     const e = err as { code?: string; message?: string };
@@ -398,13 +441,21 @@ export async function startProCheckout(options: {
             : "Please sign in first to purchase Studio Pro.",
       };
     }
+    const providerLabel =
+      options.provider === "stripe"
+        ? "Stripe"
+        : options.provider === "waffo"
+          ? "Waffo"
+          : options.locale === "zh"
+            ? "收银台"
+            : "checkout";
     return {
       ok: false,
       message:
         e?.message ||
         (options.locale === "zh"
-          ? "暂时无法打开 Waffo 结账页面，请稍后再试。"
-          : "Could not start Waffo checkout. Please try again."),
+          ? `暂时无法打开 ${providerLabel} 结账页面，请稍后再试。`
+          : `Could not start ${providerLabel} checkout. Please try again.`),
     };
   }
 }

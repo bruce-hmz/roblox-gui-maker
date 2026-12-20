@@ -6,7 +6,13 @@ import { Check, Sparkles } from "lucide-react";
 import { KITS } from "../editor/kits";
 import type { Locale } from "../i18n";
 import { PRICING_PLANS, type ProPlanId } from "../lib/pro-access";
-import { fetchLivePlanPricing, startProCheckout, type LivePlanPricing } from "../lib/pro-client";
+import {
+  fetchLivePlanPricing,
+  resolveCheckoutProviders,
+  startProCheckout,
+  type CheckoutProvider,
+  type LivePlanPricing,
+} from "../lib/pro-client";
 import { trackEvent } from "../lib/track";
 import { getGF, extractCreditsTotal } from "../gfs-tools/gfs-global";
 
@@ -15,7 +21,10 @@ const CREDITS_ONLY_OPTION = "__credits__";
 export function PricingCards({ locale = "en" }: { locale?: Locale }) {
   const zh = locale === "zh";
   const [starterChoice, setStarterChoice] = useState<string>(CREDITS_ONLY_OPTION);
-  const [loadingPlan, setLoadingPlan] = useState<ProPlanId | null>(null);
+  const [loadingAction, setLoadingAction] = useState<{
+    plan: ProPlanId;
+    provider: CheckoutProvider;
+  } | null>(null);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [livePricing, setLivePricing] = useState<
     Partial<Record<ProPlanId, LivePlanPricing>>
@@ -54,30 +63,40 @@ export function PricingCards({ locale = "en" }: { locale?: Locale }) {
   const starterDisplay =
     livePricing.starter_rbxmx?.priceDisplay ?? PRICING_PLANS.starter_rbxmx.priceDisplay;
   const starterCredits = livePricing.starter_rbxmx?.credits ?? 150;
+  const starterProviders = resolveCheckoutProviders(livePricing.starter_rbxmx?.providers);
   const allAccessDisplay =
     livePricing.pro_all_access?.priceDisplay ?? PRICING_PLANS.pro_all_access.priceDisplay;
   const allAccessCredits = livePricing.pro_all_access?.credits ?? 450;
+  const allAccessProviders = resolveCheckoutProviders(livePricing.pro_all_access?.providers);
+  const hasStripe =
+    starterProviders.primary === "stripe" || allAccessProviders.primary === "stripe";
+  const hasWaffo =
+    starterProviders.primary === "waffo" ||
+    starterProviders.secondary === "waffo" ||
+    allAccessProviders.primary === "waffo" ||
+    allAccessProviders.secondary === "waffo";
 
-  async function beginPlanCheckout(plan: ProPlanId) {
-    if (loadingPlan) return;
-    setLoadingPlan(plan);
+  async function beginPlanCheckout(plan: ProPlanId, provider: CheckoutProvider) {
+    if (loadingAction) return;
+    setLoadingAction({ plan, provider });
     setCheckoutError(null);
 
     const isCreditsOnly = plan === "starter_rbxmx" && starterChoice === CREDITS_ONLY_OPTION;
     const kitSlug = plan === "starter_rbxmx" && !isCreditsOnly ? starterChoice : undefined;
-    trackEvent("begin_checkout", { plan, kitSlug, returnPath });
+    trackEvent("begin_checkout", { plan, provider, kitSlug, returnPath });
 
     try {
       const outcome = await startProCheckout({
         plan,
         ...(kitSlug ? { kitSlug } : {}),
         purpose: isCreditsOnly ? "credits_only" : "kit_unlock",
+        provider,
         returnPath,
         locale,
       });
       if (!outcome.ok) {
         setCheckoutError(outcome.message);
-        setLoadingPlan(null);
+        setLoadingAction(null);
         return;
       }
       if (outcome.checkoutUrl) {
@@ -91,7 +110,7 @@ export function PricingCards({ locale = "en" }: { locale?: Locale }) {
             ? "无法连接结账服务，请稍后重试。"
             : "Could not reach checkout service. Please try again."
       );
-      setLoadingPlan(null);
+      setLoadingAction(null);
     }
   }
 
@@ -256,18 +275,36 @@ export function PricingCards({ locale = "en" }: { locale?: Locale }) {
           </div>
           <button
             type="button"
-            onClick={() => void beginPlanCheckout("starter_rbxmx")}
-            disabled={loadingPlan !== null}
+            onClick={() => void beginPlanCheckout("starter_rbxmx", starterProviders.primary)}
+            disabled={loadingAction !== null}
             className="mt-4 inline-flex items-center justify-center rounded-xl border border-focus bg-raised px-4 py-2.5 text-sm font-semibold text-ink transition hover:bg-raised-hi disabled:opacity-50"
           >
-            {loadingPlan === "starter_rbxmx"
+            {loadingAction?.plan === "starter_rbxmx" &&
+            loadingAction.provider === starterProviders.primary
               ? zh
-                ? "正在跳转 Waffo…"
-                : "Redirecting…"
+                ? `正在跳转 ${starterProviders.primary === "stripe" ? "Stripe" : "Waffo"}…`
+                : `Redirecting to ${starterProviders.primary === "stripe" ? "Stripe" : "Waffo"}…`
               : zh
                 ? `购买起步包 (${starterDisplay})`
                 : `Buy Starter Pack (${starterDisplay})`}
           </button>
+          {starterProviders.secondary && (
+            <button
+              type="button"
+              onClick={() => void beginPlanCheckout("starter_rbxmx", starterProviders.secondary!)}
+              disabled={loadingAction !== null}
+              className="mt-2 inline-flex items-center justify-center rounded-xl border border-line bg-surface px-3 py-2 text-xs font-medium text-ink-dim transition hover:border-focus hover:text-ink disabled:opacity-50"
+            >
+              {loadingAction?.plan === "starter_rbxmx" &&
+              loadingAction.provider === starterProviders.secondary
+                ? zh
+                  ? "正在跳转 Waffo…"
+                  : "Redirecting to Waffo…"
+                : zh
+                  ? "或通过 Waffo 结账（支付宝 / 微信 / 本地支付）"
+                  : "Or pay via Waffo (Alipay / WeChat / Local)"}
+            </button>
+          )}
         </div>
 
         {/* All-Access Tier */}
@@ -326,26 +363,52 @@ export function PricingCards({ locale = "en" }: { locale?: Locale }) {
           </ul>
           <button
             type="button"
-            onClick={() => void beginPlanCheckout("pro_all_access")}
-            disabled={loadingPlan !== null}
+            onClick={() => void beginPlanCheckout("pro_all_access", allAccessProviders.primary)}
+            disabled={loadingAction !== null}
             className="mt-6 inline-flex items-center justify-center rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-on-primary transition hover:brightness-110 disabled:opacity-50"
           >
-            {loadingPlan === "pro_all_access"
+            {loadingAction?.plan === "pro_all_access" &&
+            loadingAction.provider === allAccessProviders.primary
               ? zh
-                ? "正在跳转 Waffo…"
-                : "Redirecting…"
+                ? `正在跳转 ${allAccessProviders.primary === "stripe" ? "Stripe" : "Waffo"}…`
+                : `Redirecting to ${allAccessProviders.primary === "stripe" ? "Stripe" : "Waffo"}…`
               : zh
                 ? `解锁全通包 (${allAccessDisplay})`
                 : `Unlock All-Access (${allAccessDisplay})`}
           </button>
+          {allAccessProviders.secondary && (
+            <button
+              type="button"
+              onClick={() => void beginPlanCheckout("pro_all_access", allAccessProviders.secondary!)}
+              disabled={loadingAction !== null}
+              className="mt-2 inline-flex items-center justify-center rounded-xl border border-line bg-surface px-3 py-2 text-xs font-medium text-ink-dim transition hover:border-focus hover:text-ink disabled:opacity-50"
+            >
+              {loadingAction?.plan === "pro_all_access" &&
+              loadingAction.provider === allAccessProviders.secondary
+                ? zh
+                  ? "正在跳转 Waffo…"
+                  : "Redirecting to Waffo…"
+                : zh
+                  ? "或通过 Waffo 结账（支付宝 / 微信 / 本地支付）"
+                  : "Or pay via Waffo (Alipay / WeChat / Local)"}
+            </button>
+          )}
         </div>
       </div>
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-panel px-4 py-3 text-xs text-ink-dim">
         <span>
-          {zh
-            ? "Waffo 一次性安全结账 · 无自动续费 · 付款后即时解锁下载 · 支持 14 天退款保障"
-            : "Secured one-time checkout via Waffo · No auto-renewal · Instant unlock · 14-day refund policy"}
+          {hasStripe && hasWaffo
+            ? zh
+              ? "支持 Stripe（卡 / Link / Apple Pay）与 Waffo（支付宝 / 微信）一次性安全结账 · 无自动续费 · 付款后即时解锁 · 14 天退款保障"
+              : "Secured one-time checkout via Stripe (Card / Link / Apple Pay) or Waffo (Alipay / WeChat) · No auto-renewal · Instant unlock · 14-day refund policy"
+            : hasStripe
+              ? zh
+                ? "Stripe 一次性安全结账（卡 / Link / Apple Pay）· 无自动续费 · 付款后即时解锁下载 · 支持 14 天退款保障"
+                : "Secured one-time checkout via Stripe (Card / Link / Apple Pay) · No auto-renewal · Instant unlock · 14-day refund policy"
+              : zh
+                ? "Waffo 一次性安全结账 · 无自动续费 · 付款后即时解锁下载 · 支持 14 天退款保障"
+                : "Secured one-time checkout via Waffo · No auto-renewal · Instant unlock · 14-day refund policy"}
         </span>
         <span className="text-ink-mute">
           {zh

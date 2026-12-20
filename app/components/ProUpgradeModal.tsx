@@ -7,7 +7,9 @@ import type { Locale } from "../i18n";
 import { PRICING_PLANS, type ProPlanId } from "../lib/pro-access";
 import {
   fetchLivePlanPricing,
+  resolveCheckoutProviders,
   startProCheckout,
+  type CheckoutProvider,
   type LivePlanPricing,
   type PurchasePurpose,
 } from "../lib/pro-client";
@@ -45,7 +47,8 @@ export function ProUpgradeModal({
   const [chosenKitSlug, setChosenKitSlug] = useState<string>(
     kitSlug ?? KITS[0]!.slug
   );
-  const [submitting, setSubmitting] = useState(false);
+  const [submittingProvider, setSubmittingProvider] = useState<CheckoutProvider | null>(null);
+  const submitting = submittingProvider !== null;
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [livePricing, setLivePricing] = useState<
     Partial<Record<ProPlanId, LivePlanPricing>>
@@ -109,6 +112,9 @@ export function ProUpgradeModal({
   const allAccessDisplay =
     livePricing.pro_all_access?.priceDisplay ?? PRICING_PLANS.pro_all_access.priceDisplay;
   const allAccessCredits = livePricing.pro_all_access?.credits ?? 450;
+  const activeProviders = resolveCheckoutProviders(livePricing[selectedPlan]?.providers);
+  const hasBothProviders =
+    activeProviders.primary === "stripe" && activeProviders.secondary === "waffo";
   const isFocusedModalExp =
     typeof document !== "undefined" &&
     Boolean(document.querySelector('[data-gf-tool="gui-editor"][data-arg="exp_focused_modal"]'));
@@ -131,9 +137,9 @@ export function ProUpgradeModal({
     setSelectedPlan(plan);
   }
 
-  async function launchProCheckout() {
+  async function launchProCheckout(provider: CheckoutProvider) {
     if (submitting) return;
-    setSubmitting(true);
+    setSubmittingProvider(provider);
     setCheckoutError(null);
 
     const targetKit =
@@ -141,6 +147,7 @@ export function ProUpgradeModal({
 
     trackEvent("begin_checkout", {
       plan: selectedPlan,
+      provider,
       kitSlug: targetKit,
       returnPath,
     });
@@ -150,17 +157,19 @@ export function ProUpgradeModal({
         plan: selectedPlan,
         ...(targetKit ? { kitSlug: targetKit } : {}),
         purpose,
+        provider,
         returnPath,
         locale,
       });
       if (!outcome.ok) {
         trackEvent("pro_checkout_error", {
           plan: selectedPlan,
+          provider,
           returnPath,
           reason: "api_error",
         });
         setCheckoutError(outcome.message);
-        setSubmitting(false);
+        setSubmittingProvider(null);
         return;
       }
       if (outcome.checkoutUrl) {
@@ -169,6 +178,7 @@ export function ProUpgradeModal({
     } catch (error) {
       trackEvent("pro_checkout_error", {
         plan: selectedPlan,
+        provider,
         returnPath,
         reason: "network",
       });
@@ -179,7 +189,7 @@ export function ProUpgradeModal({
             ? "无法连接结账服务，请稍后重试。"
             : "Could not reach checkout service. Please try again."
       );
-      setSubmitting(false);
+      setSubmittingProvider(null);
     }
   }
 
@@ -254,7 +264,11 @@ export function ProUpgradeModal({
             <p>
               {zh
                 ? "付款后即时解锁下载，支持 14 天退款保障；登录 Google 可跨设备同步积分与权益。"
-                : "Instant unlock right after Waffo checkout, backed by our 14-day refund policy. Optional Google Sign-In syncs credits across devices."}
+                : hasBothProviders
+                  ? "Instant unlock right after Stripe or Waffo checkout, backed by our 14-day refund policy. Optional Google Sign-In syncs credits across devices."
+                  : activeProviders.primary === "stripe"
+                    ? "Instant unlock right after Stripe checkout, backed by our 14-day refund policy. Optional Google Sign-In syncs credits across devices."
+                    : "Instant unlock right after Waffo checkout, backed by our 14-day refund policy. Optional Google Sign-In syncs credits across devices."}
             </p>
           </div>
         </div>
@@ -432,31 +446,61 @@ export function ProUpgradeModal({
           <div className="flex items-center gap-2 text-xs text-ink-mute">
             <ShieldCheck className="h-4 w-4 shrink-0 text-success" />
             <span>
-              {zh
-                ? "Waffo 安全结账 · 付款后即时到账积分与解锁 · 14 天退款保障"
-                : isFocusedModalExp
-                  ? "No account needed · Instant Waffo Guest Checkout · 14-day refund"
-                  : "Secured by Waffo · Instant credits & .rbxmx unlock · 14-day refund"}
+              {hasBothProviders
+                ? zh
+                  ? "Stripe / Waffo 安全结账 · 付款后即时到账积分与解锁 · 14 天退款保障"
+                  : isFocusedModalExp
+                    ? "No account needed · Stripe or Waffo Guest Checkout · 14-day refund"
+                    : "Secured by Stripe & Waffo · Instant credits & .rbxmx unlock · 14-day refund"
+                : activeProviders.primary === "stripe"
+                  ? zh
+                    ? "Stripe 安全结账 · 付款后即时到账积分与解锁 · 14 天退款保障"
+                    : isFocusedModalExp
+                      ? "No account needed · Instant Stripe Guest Checkout · 14-day refund"
+                      : "Secured by Stripe · Instant credits & .rbxmx unlock · 14-day refund"
+                  : zh
+                    ? "Waffo 安全结账 · 付款后即时到账积分与解锁 · 14 天退款保障"
+                    : isFocusedModalExp
+                      ? "No account needed · Instant Waffo Guest Checkout · 14-day refund"
+                      : "Secured by Waffo · Instant credits & .rbxmx unlock · 14-day refund"}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => void launchProCheckout()}
-            disabled={submitting}
-            className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary transition hover:brightness-110 disabled:opacity-50"
-          >
-            {submitting
-              ? zh
-                ? "正在跳转 Waffo…"
-                : "Redirecting to Waffo…"
-              : selectedPlan === "pro_all_access"
+          <div className="flex flex-col items-stretch sm:items-end gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => void launchProCheckout(activeProviders.primary)}
+              disabled={submitting}
+              className="inline-flex items-center justify-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-on-primary transition hover:brightness-110 disabled:opacity-50"
+            >
+              {submittingProvider === activeProviders.primary
                 ? zh
-                  ? `以 ${allAccessDisplay} 购买 All-Access`
-                  : `Unlock All-Access (${allAccessDisplay})`
-                : zh
-                  ? `以 ${starterDisplay} 购买起步包`
-                  : `Buy Starter Pack (${starterDisplay})`}
-          </button>
+                  ? `正在跳转 ${activeProviders.primary === "stripe" ? "Stripe" : "Waffo"}…`
+                  : `Redirecting to ${activeProviders.primary === "stripe" ? "Stripe" : "Waffo"}…`
+                : selectedPlan === "pro_all_access"
+                  ? zh
+                    ? `以 ${allAccessDisplay} 购买 All-Access`
+                    : `Unlock All-Access (${allAccessDisplay})`
+                  : zh
+                    ? `以 ${starterDisplay} 购买起步包`
+                    : `Buy Starter Pack (${starterDisplay})`}
+            </button>
+            {activeProviders.secondary && (
+              <button
+                type="button"
+                onClick={() => void launchProCheckout(activeProviders.secondary!)}
+                disabled={submitting}
+                className="inline-flex items-center justify-center rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-medium text-ink-dim transition hover:border-focus hover:text-ink disabled:opacity-50"
+              >
+                {submittingProvider === activeProviders.secondary
+                  ? zh
+                    ? "正在跳转 Waffo…"
+                    : "Redirecting to Waffo…"
+                  : zh
+                    ? "或用 Waffo 结账（支付宝 / 微信）"
+                    : "Or pay via Waffo (Alipay / WeChat)"}
+              </button>
+            )}
+          </div>
         </div>
 
         {(onContinueFree || onContinuePluginFree) && (
