@@ -313,6 +313,7 @@ export function Editor({
   const [aiRegenerateError, setAiRegenerateError] = useState<string | null>(null);
   const [aiUpgradeSuggested, setAiUpgradeSuggested] = useState(false);
   const aiInfoRef = useRef<AiInfo | null>(null);
+  const lastAiAttemptRef = useRef<{ prompt: string; locale: "en" | "zh" } | null>(null);
   const aiFirstEditFired = useRef(false);
   const aiPromptInputRef = useRef<HTMLInputElement | null>(null);
   const paletteNoticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -647,6 +648,7 @@ export function Editor({
     const promptParam = params.get("prompt")?.trim();
     if (promptParam) {
       const promptLocale = params.get("lang") === "zh" ? "zh" : "en";
+      setAiPromptInput(promptParam);
       let alreadySubmitted = false;
       try {
         const rawSubmitted = window.sessionStorage.getItem(PROMPT_SUBMITTED_KEY);
@@ -801,7 +803,10 @@ export function Editor({
     setPreviewNotice(null);
     history.current = { stack: [cloneScene(SAMPLE_SCENE)], index: 0 };
     aiInfoRef.current = null;
+    lastAiAttemptRef.current = null;
     setAiInfo(null);
+    setAiRegenerateError(null);
+    setAiUpgradeSuggested(false);
     aiFirstEditFired.current = false;
     setAiOnboarding(false);
     stripFunnelParams();
@@ -859,6 +864,8 @@ export function Editor({
       typeof options === "boolean" ? true : options.submitRegenerate !== false;
     const trimmed = promptText.trim();
     if (!trimmed || aiRegenerating) return;
+    lastAiAttemptRef.current = { prompt: trimmed, locale };
+    setAiPromptInput((cur) => (cur.trim() ? cur : trimmed));
     setAiRegenerating(true);
     setAiRegenerateError(null);
     setAiUpgradeSuggested(false);
@@ -873,21 +880,26 @@ export function Editor({
       const outcome = await generateGuiScene({ prompt: trimmed, locale });
       if (!outcome.ok) {
         if (outcome.rateLimited) {
-          trackEvent("ai_generate_failure", { reason: "rate_limited" });
+          trackEvent("ai_generate_failure", {
+            reason: "rate_limited",
+            code: outcome.reason || "rate_limited",
+            regenerate: isRegenerate,
+          });
           setAiUpgradeSuggested(true);
           setAiRegenerateError(
             outcome.error && outcome.error !== "rate_limited" && outcome.error !== "free_quota_used"
               ? outcome.error
-              : "Free AI quota reached (5/day). Sign in or unlock Studio Pro for more generations."
+              : "Free daily AI run used (1/day). Sign in with Google for +5 free AI runs or unlock Studio Pro."
           );
           return;
         }
         const detail =
           outcome.error && outcome.error !== "generate failed"
             ? outcome.error
-            : "AI generation failed — your current GUI is unchanged.";
+            : "The AI service is temporarily busy (not counted — your current GUI is unchanged). Click Retry to try again.";
         trackEvent("ai_generate_failure", {
-          reason: isRegenerate ? "regenerate" : "inline_prompt",
+          reason: outcome.reason || "upstream_error",
+          regenerate: isRegenerate,
         });
         setAiRegenerateError(detail);
         return;
@@ -944,6 +956,19 @@ export function Editor({
     const info = aiInfoRef.current;
     if (!info) return;
     return generateAiScene(info.prompt, info.locale, true);
+  }
+
+  function retryLastAiPrompt() {
+    const last = lastAiAttemptRef.current;
+    const fallbackInfo = aiInfoRef.current;
+    const promptToRun = (last?.prompt || aiPromptInput || fallbackInfo?.prompt || "").trim();
+    if (!promptToRun || aiRegenerating) return;
+    const loc = last?.locale ?? fallbackInfo?.locale ?? "en";
+    return generateAiScene(promptToRun, loc, {
+      isRegenerate: true,
+      emitSubmit: true,
+      submitRegenerate: true,
+    });
   }
 
   const copyPluginJson = useCallback(async () => {
@@ -1474,7 +1499,7 @@ export function Editor({
               >
                 {aiRegenerateError}
               </span>
-              {aiUpgradeSuggested && (
+              {aiUpgradeSuggested ? (
                 <button
                   type="button"
                   onClick={() => setProModalOpen(true)}
@@ -1482,7 +1507,24 @@ export function Editor({
                 >
                   Pro →
                 </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void retryLastAiPrompt()}
+                  disabled={aiRegenerating}
+                  className="shrink-0 whitespace-nowrap rounded border border-focus/60 bg-raised px-2 py-0.5 text-[11px] font-semibold text-ink"
+                >
+                  Retry
+                </button>
               )}
+              <button
+                type="button"
+                onClick={() => setAiRegenerateError(null)}
+                aria-label="Dismiss error"
+                className="shrink-0 rounded px-1.5 py-0.5 text-ink-mute hover:text-ink"
+              >
+                ×
+              </button>
             </>
           ) : aiInfo ? (
             <>
@@ -1711,13 +1753,22 @@ export function Editor({
                     <span role="alert" className="text-danger">
                       {aiRegenerateError}
                     </span>
-                    {aiUpgradeSuggested && (
+                    {aiUpgradeSuggested ? (
                       <button
                         type="button"
                         onClick={() => setProModalOpen(true)}
                         className="rounded-md border border-focus/60 bg-raised px-2 py-0.5 font-semibold text-ink transition hover:border-focus hover:bg-raised-hi"
                       >
-                        Unlock 10× AI Quota →
+                        Unlock Studio Pro →
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void retryLastAiPrompt()}
+                        disabled={aiRegenerating}
+                        className="rounded-md border border-focus/60 bg-raised px-2 py-0.5 font-semibold text-ink transition hover:border-focus hover:bg-raised-hi disabled:opacity-50"
+                      >
+                        Retry
                       </button>
                     )}
                   </div>
@@ -1732,16 +1783,25 @@ export function Editor({
                   </span>
                 ) : (
                   <>
-                    <span role="alert" className="min-w-0 flex-1 truncate text-danger">
+                    <span role="alert" title={aiRegenerateError ?? undefined} className="min-w-0 flex-1 truncate text-danger">
                       {aiRegenerateError}
                     </span>
-                    {aiUpgradeSuggested && (
+                    {aiUpgradeSuggested ? (
                       <button
                         type="button"
                         onClick={() => setProModalOpen(true)}
                         className="shrink-0 rounded-md border border-focus/60 bg-raised px-2.5 py-1 font-semibold text-ink transition hover:border-focus hover:bg-raised-hi"
                       >
-                        Unlock 10× AI Quota →
+                        Unlock Studio Pro →
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void retryLastAiPrompt()}
+                        disabled={aiRegenerating}
+                        className="shrink-0 rounded-md bg-primary px-2.5 py-1 font-semibold text-on-primary transition hover:brightness-110 disabled:opacity-50"
+                      >
+                        Retry
                       </button>
                     )}
                     <button
@@ -1794,11 +1854,11 @@ export function Editor({
                   </button>
                 )}
                 <button
-                  onClick={() => void regenerateAiScene()}
+                  onClick={() => void (aiRegenerateError ? retryLastAiPrompt() : regenerateAiScene())}
                   disabled={aiRegenerating}
                   className="shrink-0 rounded-md border border-line px-2.5 py-1 font-medium text-ink-dim transition hover:border-focus hover:text-ink disabled:opacity-50"
                 >
-                  {aiRegenerating ? "Regenerating…" : "Regenerate"}
+                  {aiRegenerating ? "Regenerating…" : aiRegenerateError ? "Retry" : "Regenerate"}
                 </button>
                 <button
                   onClick={() => {

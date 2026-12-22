@@ -121,21 +121,73 @@ describe("gfs-ai", () => {
     });
     expect(claudeBuilt?.meta.fallbackUsed).toBe(false);
     expect(claudeBuilt?.meta.screenType).toBe("hud");
+
+    const falAnyLlmBuilt = buildSceneFromGfsOutput({
+      status: "succeeded",
+      outputs: [],
+      data: {
+        output:
+          '{\n"screenType": "inventory",\n"genre": "rpg",\n"mood": "fantasy",\n"title": "Adventurer\'s Pack",\n"primaryColor": "#4a3728",\n"accentColor": "#d4af37",\n"blocks": [{"type": "item-grid", "count": 20}, {"type": "item-details"}]\n}',
+        reasoning: null,
+        partial: false,
+        error: null,
+      },
+    });
+    expect(falAnyLlmBuilt?.meta.fallbackUsed).toBe(false);
+    expect(falAnyLlmBuilt?.meta.screenType).toBe("inventory");
   });
 
-  it("falls back to matching template when upstream AI fails transiently", async () => {
+  it("surfaces upstream errors and poll timeouts clearly so Editor preserves current GUI, reports ai_generate_failure, and enables 1-click Retry", async () => {
     vi.stubGlobal("window", {
       GF: {
         ai: {
-          run: vi.fn().mockRejectedValue({ code: "upstream_error", message: "timeout" }),
+          run: vi.fn().mockRejectedValue({
+            code: "upstream_error",
+            message: "The AI service is busy. This try was not counted; please try again.",
+          }),
         },
       },
     });
     const out = await generateGuiScene({ prompt: "daily login reward calendar", locale: "en" });
-    expect(out.ok).toBe(true);
-    if (out.ok) {
-      expect(out.meta.fallbackUsed).toBe("template");
-      expect(out.meta.screenType).toBe("daily-rewards");
+    expect(out.ok).toBe(false);
+    if (!out.ok) {
+      expect(out.rateLimited).toBe(false);
+      expect(out.reason).toBe("upstream_error");
+      expect(out.error).toContain("not counted");
+    }
+
+    vi.stubGlobal("window", {
+      GF: {
+        ai: {
+          run: vi.fn().mockImplementation(() => new Promise(() => {})),
+        },
+      },
+    });
+    const timedOut = await generateGuiScene({
+      prompt: "anime combat hud",
+      locale: "en",
+      timeoutMs: 25,
+    });
+    expect(timedOut.ok).toBe(false);
+    if (!timedOut.ok) {
+      expect(timedOut.rateLimited).toBe(false);
+      expect(timedOut.reason).toBe("upstream_timeout");
+      expect(timedOut.error).toContain("Retry");
+    }
+
+    // Preview sandbox (not_in_preview) still falls back to matching starter template
+    vi.stubGlobal("window", {
+      GF: {
+        ai: {
+          run: vi.fn().mockRejectedValue({ code: "not_in_preview", message: "not_in_preview" }),
+        },
+      },
+    });
+    const previewOut = await generateGuiScene({ prompt: "daily login reward calendar", locale: "en" });
+    expect(previewOut.ok).toBe(true);
+    if (previewOut.ok) {
+      expect(previewOut.meta.fallbackUsed).toBe("template");
+      expect(previewOut.meta.screenType).toBe("daily-rewards");
     }
   });
 });

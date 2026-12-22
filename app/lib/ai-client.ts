@@ -11,6 +11,7 @@ export type GenerateGuiResult =
       ok: false;
       rateLimited: boolean;
       error: string;
+      reason?: string;
     };
 
 export async function generateGuiScene(options: {
